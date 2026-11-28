@@ -70,6 +70,8 @@ struct MuteNavigation {
   private sideKey: SideKeyScroll = new SideKeyScroll(() => this.controller, () => this.viewportHeight);
   /** `Web` 可视高度（vp）：侧键步长 = 它 × 60%；0 表示还没量到（首次滑动丢弃，不猜默认值）。 */
   private viewportHeight: number = 0;
+  /** 页面前台标志：`onPageShow` / `onPageHide` 维护——`probe` 的异步往返期间页可能已经隐藏。 */
+  private pageVisible: boolean = false;
   /** 本人主页被动捕获与头像解码（设计 §2.5）：宿主上下文不可用时为 undefined，标题栏退回系统符号。 */
   private avatarStore: AccountAvatar | undefined = undefined;
   /** 当前账号头像：传给标题栏账号按钮的图标位（A18）；无文件或解码失败时为 undefined。 */
@@ -115,22 +117,28 @@ struct MuteNavigation {
       this.accountActions().handlePageEnd(url);
     };
     this.startWatchdog();
-    // 侧键滑动（设计 §2.7.8）：先探一次能力（开关关着也要知道设备支不支持，否则界面上的开关没有依据）
-    this.sideKey.probe(this.sideKeyOn());
+    // 侧键滑动（设计 §2.7.8）：先查设备是否上报这两个键（开关关着也要知道，否则界面上的开关没有依据）；
+    // 查询是异步的，结果落在 `sideKeyState` 上，设置页读的是同一个对象
+    void this.sideKey.probe(() => this.sideKeyOn());
   }
 
   aboutToDisappear(): void {
     // 页面走了还挂着计时器，回调会打在一次不该发生的重建上
     this.loadGuard.clear();
-    // 侧键订阅必须退掉：不退订就是替下一个前台应用吃掉一次滑动（设计 §2.7.8 的生命周期约束）
+    // 侧键订阅必须退掉：不退订就是替下一个前台应用吃掉一次滑动（设计 §2.7.8 的生命周期约束）；
+    // 清前台标志同理，拦住销毁后可能返回的那次异步订阅
+    this.pageVisible = false;
     this.sideKey.unsubscribe();
   }
 
   // ---- 侧键滑动（设计 §2.7.8 / 需求 F13）----
 
-  /** 侧键开关：只有设置里开着才订阅。设备支不支持由订阅结果决定，不由开关决定。 */
+  /**
+   * 该不该订阅（设计 §2.7.8）：前台 + 开关两条都成立，缺一不可。
+   * 设备支不支持由 `supportKeysSync` 的查询结果决定，不由开关决定。
+   */
   private sideKeyOn(): boolean {
-    return this.store !== undefined && this.store.settings.sideKeyScroll;
+    return this.pageVisible && this.store !== undefined && this.store.settings.sideKeyScroll;
   }
 
   /** 让订阅状态跟上「前台 + 开关」：开着就订阅，否则退订（退订才恢复系统默认响应）。 */
@@ -142,13 +150,15 @@ struct MuteNavigation {
     }
   }
 
-  /** 进前台：恢复订阅（退后台时已经退订过）。 */
+  /** 进前台：先置前台标志再恢复订阅（退后台时已经退订过）。 */
   onPageShow(): void {
+    this.pageVisible = true;
     this.syncSideKey();
   }
 
-  /** 离开前台：立刻退订，别的应用与系统才有权收到这次滑动。 */
+  /** 离开前台：先清标志再退订——清标志也拦住异步查询返回后的那次订阅。 */
   onPageHide(): void {
+    this.pageVisible = false;
     this.sideKey.unsubscribe();
   }
 
@@ -378,7 +388,7 @@ struct MuteNavigation {
         this.accountActions().startLoginFlow(LoginMode.RELOGIN);
       },
       avatarOf: (id: string) => this.avatarOf(id),
-      sideKeySupported: this.sideKey.capability() === 'supported'
+      sideKeyState: this.sideKey.state
     };
   }
 

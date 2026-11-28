@@ -8,6 +8,7 @@ import { AppearancePage } from './AppearancePage';
 import { AuthorsPage } from './AuthorsPage';
 import { KeywordsPage } from './KeywordsPage';
 import { RulesPage } from './RulesPage';
+import { SideKeyState } from '../SideKeyScroll';
 import { SettingsHome, SettingsTarget } from './SettingsHome';
 import { SettingsUnavailable } from './SettingsRow';
 import { StoragePage } from './StoragePage';
@@ -49,8 +50,8 @@ export interface SettingsEnv {
   onReLogin: () => void;
   /** 账号行首头像（设计 §2.7.4 / A29）：读盘与裁圆只在宿主一处，页面只把它递给列表。 */
   avatarOf: (id: string) => PixelMap | undefined;
-  /** 设备是否上报侧键滑动（设计 §2.7.8）：外观与行为页据此决定开关还是「设备不支持」。 */
-  sideKeySupported: boolean;
+  /** 侧键能力态（设计 §2.7.8）：观察对象，查询回来时已推入的外观页跟着刷新。 */
+  sideKeyState: SideKeyState;
 }
 
 /** 路由名 → 页面标题。标题栏归 HDS（设计 §2.7.3），所以标题按路由给，不在每个页面里各写一份。 */
@@ -155,7 +156,7 @@ export function settingsDestination(name: string, env: SettingsEnv) {
       } else if (name === ROUTE_APPEARANCE) {
         AppearancePage({
           store: env.store,
-          sideKeySupported: env.sideKeySupported,
+          sideKeyState: env.sideKeyState,
           onChanged: () => {
             env.onChanged();
           }

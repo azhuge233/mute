@@ -3,6 +3,7 @@ import { COLOR_MODE_AUTO, COLOR_MODE_DARK, COLOR_MODE_LIGHT } from '../../data/R
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { forceDarkSwitchEnabled } from '../../theme/ThemePolicy';
 import { showToast } from '../Toast';
+import { SideKeyState } from '../SideKeyScroll';
 import { ChoiceRow, PADDING_H, ROW_HEIGHT, SwitchRow } from './SettingsRow';
 
 const DOMAIN: number = 0x0001;
@@ -34,8 +35,8 @@ const COLOR_MODES: string[] = [COLOR_MODE_AUTO, COLOR_MODE_LIGHT, COLOR_MODE_DAR
 @ComponentV2
 export struct AppearancePage {
   @Require @Param store: MuteStore;
-  /** 设备是否上报侧键滑动（设计 §2.7.8 / A50）：假时开关置灰并写「设备不支持」。 */
-  @Param sideKeySupported: boolean = false;
+  /** 侧键能力态（设计 §2.7.8）：观察对象，查询回来自动刷新；`unknown` 与 `unsupported` 都置灰。 */
+  @Param sideKeyState: SideKeyState = new SideKeyState();
   @Event onChanged: () => void = () => {
   };
 
@@ -132,11 +133,12 @@ export struct AppearancePage {
   }
 
   /**
-   * 侧键滑动的置灰原因（设计 §2.7.8 / A50）：设备不上报智控键滑动时开关不可用。
-   * 可用时不挂这一行（`undefined` 不占位），与上一行同一套写法。
+   * 侧键行的置灰原因（设计 §2.7.8）：只有查到「不支持」才写这句话——`unknown` 只置灰，不先报不支持。
    */
   private sideKeyHint(): Resource | undefined {
-    return this.sideKeySupported ? undefined : $r('app.string.settings_side_key_unsupported');
+    return this.sideKeyState.support === 'unsupported'
+      ? $r('app.string.settings_side_key_unsupported')
+      : undefined;
   }
 
   build() {
@@ -167,7 +169,7 @@ export struct AppearancePage {
           label: $r('app.string.settings_side_key_scroll'),
           desc: $r('app.string.settings_side_key_scroll_desc'),
           isOn: this.store.settings.sideKeyScroll,
-          available: this.sideKeySupported,
+          available: this.sideKeyState.support === 'supported',
           hint: this.sideKeyHint(),
           onChange: (value: boolean) => {
             this.setSideKeyScroll(value);
