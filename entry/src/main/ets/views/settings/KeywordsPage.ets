@@ -281,12 +281,19 @@ export struct KeywordsPage {
   }
 
   @Builder
-  emptyRow() {
-    Text($r('app.string.settings_keywords_empty'))
-      .fontSize(FONT_HINT)
-      .fontColor($r('app.color.loading_text'))
-      .width('100%')
-      .padding(PADDING_V)
+  emptyOverlay() {
+    Column() {
+      Text($r('app.string.settings_keywords_empty'))
+        .fontSize(FONT_BODY)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: PADDING_H, right: PADDING_H })
+    .hitTestBehavior(HitTestMode.None)
   }
 
   build() {
@@ -295,11 +302,7 @@ export struct KeywordsPage {
         ListItem() {
           this.addBlock()
         }
-        if (this.store.keywords.length === 0) {
-          ListItem() {
-            this.emptyRow()
-          }
-        } else {
+        if (this.store.keywords.length > 0) {
           // 键里带 `enabled` 与 `text`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
           // `store.reload()` 换回旧值时 Toggle 要跟着回退；`text` 管编辑——改一条关键词时 `id` 与
           // `enabled` 都不变，文本不进键，行就停在旧文本，编辑框也会拿旧 `item.text` 预填、
@@ -328,6 +331,10 @@ export struct KeywordsPage {
         top: PADDING_V,
         bottom: ROW_HEIGHT
       })
+
+      if (this.store.keywords.length === 0) {
+        this.emptyOverlay()
+      }
 
       if (this.undoVisible) {
         UndoBar({

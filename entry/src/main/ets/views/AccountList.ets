@@ -227,15 +227,22 @@ export struct AccountList {
     .padding({ left: SWIPE_EDGE, right: SWIPE_END })
   }
 
-  /** 列表本体：空表一句话；否则平表，每条挂左滑。`swipeAction` 只能挂 `ListItem`，所以这里是 `List`。 */
+  /** 列表本体：空表一句话（居中占满中间区域）；否则平表，每条挂左滑。`swipeAction` 只能挂 `ListItem`，所以这里是 `List`。 */
   @Builder
   listBlock() {
     if (this.state.accounts.length === 0) {
-      Text($r('app.string.account_empty'))
-        .fontSize(FONT_HINT)
-        .fontColor($r('app.color.loading_text'))
-        .width('100%')
-        .padding({ left: PADDING_H, right: PADDING_H, top: PADDING_V })
+      // 空表也要吃掉剩余高度：否则 `Column` 从顶部排，底部按钮会缩在上方（设计 §2.7.4）
+      Column() {
+        Text($r('app.string.account_empty'))
+          .fontSize(FONT_BODY)
+          .fontColor($r('app.color.loading_text'))
+          .width('100%')
+          .textAlign(TextAlign.Center)
+          .padding({ left: PADDING_H, right: PADDING_H })
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.Center)
     } else {
       List({ space: GAP, scroller: this.scroller }) {
         // 键里带 `name` 与当前标记：`ForEach` 对同键子节点不重建，改名或切换后文本 / 高亮要跟着变。

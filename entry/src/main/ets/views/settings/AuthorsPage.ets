@@ -252,12 +252,19 @@ export struct AuthorsPage {
   }
 
   @Builder
-  emptyRow() {
-    Text($r('app.string.settings_authors_empty'))
-      .fontSize(FONT_HINT)
-      .fontColor($r('app.color.loading_text'))
-      .width('100%')
-      .padding(PADDING_V)
+  emptyOverlay() {
+    Column() {
+      Text($r('app.string.settings_authors_empty'))
+        .fontSize(FONT_BODY)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: PADDING_H, right: PADDING_H })
+    .hitTestBehavior(HitTestMode.None)
   }
 
   build() {
@@ -266,11 +273,7 @@ export struct AuthorsPage {
         ListItem() {
           this.addBlock()
         }
-        if (this.store.authors.length === 0) {
-          ListItem() {
-            this.emptyRow()
-          }
-        } else {
+        if (this.store.authors.length > 0) {
           // 键里带 `enabled` 与 `nickname`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
           // `store.reload()` 换回旧值时 Toggle 要跟着回退；`nickname` 管导入覆盖——同一 uid 的昵称变了，
           // `uid` 与 `enabled` 都没变时文本进不了键，行就会停在旧昵称
@@ -298,6 +301,10 @@ export struct AuthorsPage {
         top: PADDING_V,
         bottom: ROW_HEIGHT
       })
+
+      if (this.store.authors.length === 0) {
+        this.emptyOverlay()
+      }
 
       if (this.undoVisible) {
         UndoBar({
