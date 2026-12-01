@@ -5,7 +5,7 @@
       {
         name: 'default',
         signingConfig: 'default',
-        targetSdkVersion: '26.0.0',
+        targetSdkVersion: '26.0.1',
         compatibleSdkVersion: '6.1.0(23)',
         runtimeOS: 'HarmonyOS',
         buildOption: {
