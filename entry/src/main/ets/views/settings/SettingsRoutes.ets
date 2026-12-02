@@ -279,6 +279,9 @@ export function settingsDestination(name: string, env: SettingsEnv, param: Objec
           },
           onOpenTransfer: () => {
             env.stack.pushPathByName(ROUTE_TRANSFER, null);
+          },
+          onChanged: () => {
+            env.onChanged();
           }
         })
       } else if (name === ROUTE_COMBO) {

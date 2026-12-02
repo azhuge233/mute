@@ -2,10 +2,8 @@ import { AccountMeta } from '../../account/AccountService';
 import { AccountViewState } from '../../account/AccountViewState';
 import { CacheService, CacheView } from '../../data/CacheService';
 import { MuteStore } from '../../store/MuteStore';
-import { showToast } from '../Toast';
-import { EntryRow, PADDING_H, ROW_HEIGHT, SwitchRow } from './SettingsRow';
+import { EntryRow, PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
-const GAP: number = 8;
 const SECTION_GAP: number = 12;
 
 /**
@@ -21,15 +19,14 @@ export enum SettingsTarget {
 }
 
 /**
- * 主设置页（设计 §2.7.1）：一屏两层——过滤总开关，加五个入口行。
+ * 主设置页（设计 §2.7.1）：一个入口行列表——五项入口。
  *
- * 五项入口：外观与行为（颜色、强制网页深色、侧键滑动）、屏蔽规则（关键词 / 作者 / 导入导出）、
+ * 五项入口：外观与行为（颜色、强制网页深色、侧键滑动）、屏蔽规则（关键词 / 作者 / 组合 / 导入导出）、
  * 账号、存储、关于。规则三件事合为一个入口页后首页回到五项，与「一屏一层」的口径一致；
- * 本页只留「开关 + 入口」，所以不再有分组标题。
+ * 本页只做显示与转发，所以不再有分组标题。过滤总开关不在本页——在屏蔽规则页顶部（2026-12-03 搬移）。
  *
  * 只做显示与动作转发：规则读写与落盘顺序在 `store/MuteStore.ets`，主题映射在 `theme/ThemeService.ets`，
- * 页面跳转由路由层（`SettingsRoutes.ets`）接。任何一次改动之后调 `@Event onChanged`，
- * 宿主据此把新配置推给页面并重算主题（设计 §2.7.6「即时生效」）。
+ * 页面跳转由路由层（`SettingsRoutes.ets`）接。
  */
 @ComponentV2
 export struct SettingsHome {
@@ -53,37 +50,13 @@ export struct SettingsHome {
     CacheService.readStats(this.cacheView);
   }
 
-  // ---- 过滤与颜色（设计 §2.6 / §2.7.6）----
-
-  private setFilterEnabled(enabled: boolean): void {
-    if (!this.store.setFilterEnabled(enabled)) {
-      showToast(this.getUIContext(), $r('app.string.toast_save_failed'));
-      return;
-    }
-    this.onChanged();
-  }
+  // ---- 账号名读取（设计 §2.7.4）----
 
   /** 账号入口右端的值：当前账号名；没保存过账号时留空，不编一个名字。 */
   private accountName(): string {
     const active: AccountMeta | undefined =
       this.accountView.accounts.find((item: AccountMeta) => item.id === this.accountView.activeId);
     return active !== undefined ? active.name : '';
-  }
-
-  @Builder
-  switchBlock() {
-    Column({ space: GAP }) {
-      SwitchRow({
-        label: $r('app.string.settings_filter_enabled'),
-        desc: $r('app.string.settings_filter_enabled_desc'),
-        isOn: this.store.settings.filterEnabled,
-        onChange: (value: boolean) => {
-          this.setFilterEnabled(value);
-        }
-      })
-      Divider().color($r('app.color.loading_text')).opacity(0.3)
-    }
-    .width('100%')
   }
 
   @Builder
@@ -96,7 +69,7 @@ export struct SettingsHome {
           this.onOpen(SettingsTarget.APPEARANCE);
         }
       })
-      // 关键词、作者、导入导出合成「屏蔽规则」一个入口（F6 / A51）：三件事是一组，首页因此回到五项
+      // 关键词、作者、组合屏蔽、导入导出合成「屏蔽规则」一个入口（F6 / A51）：四件事是一组，首页因此回到五项
       EntryRow({
         label: $r('app.string.settings_rules'),
         onTap: () => {
@@ -131,7 +104,6 @@ export struct SettingsHome {
   build() {
     Scroll() {
       Column({ space: SECTION_GAP }) {
-        this.switchBlock()
         this.entryBlock()
       }
       .width('100%')
