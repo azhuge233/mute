@@ -63,7 +63,10 @@ export struct ComboKeywordsPage {
     return rule === undefined ? [] : rule.keywords;
   }
 
-  /** 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它），不复位会带着上一页（甚至上一个作者）的词进来。 */
+  /**
+   * 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它）。
+   * 从子页返回不复位（§2.7.1）——在组合页留着词进关键字页、再回来仍在。
+   */
   aboutToAppear(): void {
     this.search.close();
   }

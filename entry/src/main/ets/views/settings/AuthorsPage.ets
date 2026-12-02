@@ -79,7 +79,10 @@ export struct AuthorsPage {
   /** 列表控制器：左滑动作点完要收起已展开的条目，靠它 `closeAllSwipeActions()`（`Scroller` 没有这个方法）。 */
   private scroller: ListScroller = new ListScroller();
 
-  /** 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它），不复位就会带着上一页的词进来。 */
+  /**
+   * 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它）。
+   * 从子页返回不复位（§2.7.1）。
+   */
   aboutToAppear(): void {
     this.search.close();
   }

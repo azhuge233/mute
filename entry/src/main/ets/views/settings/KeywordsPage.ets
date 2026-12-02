@@ -72,8 +72,8 @@ export struct KeywordsPage {
   private scroller: ListScroller = new ListScroller();
 
   /**
-   * 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它），不复位就会带着上一页的词进来。
-   * 不放路由层 `onShown`——`HdsNavDestination` 的事件面未验证，页内这一行行为确定。
+   * 进页复位搜索态：本页的 `RuleSearchState` 由宿主持有（标题栏要读它），进页即清空 = 一次全新的打开。
+   * 从子页返回不复位（§2.7.1）。
    */
   aboutToAppear(): void {
     this.search.close();
