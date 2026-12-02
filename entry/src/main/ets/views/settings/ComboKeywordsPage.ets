@@ -1,0 +1,319 @@
+import { MuteStore, RuleChange } from '../../store/MuteStore';
+import { ComboKeyword, ComboRule } from '../../data/RuleData';
+import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
+import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
+import { ConfirmDialog } from '../ConfirmDialog';
+import { showToast } from '../Toast';
+import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
+
+const GAP: number = 8;
+const PADDING_V: number = 8;
+const INPUT_HEIGHT: number = 40;
+const HEADER_GAP: number = 6;
+
+function wordMessage(change: RuleChange): Resource | undefined {
+  if (change === RuleChange.EMPTY) {
+    return $r('app.string.combo_keyword_empty');
+  }
+  if (change === RuleChange.DUP) {
+    return $r('app.string.combo_keyword_dup');
+  }
+  if (change === RuleChange.NOT_FOUND) {
+    return $r('app.string.toast_rule_missing');
+  }
+  if (change === RuleChange.WRITE_FAILED) {
+    return $r('app.string.toast_save_failed');
+  }
+  return undefined;
+}
+
+/**
+ * 某个作者的关键字列表（需求 F14 / A52，设计 §2.7.1 / §2.12.4，路由 `settings/combo/keywords`）：
+ * 表头写作者名与 uid；每行词 + 独立开关（作者层关掉时置灰、不可操作）；左滑两个圆（编辑改词 / 删除走确认）；
+ * 空表居中提示。
+ *
+ * 本页不摆加词输入框：添加只走两条长按入口（设计 §2.12.5）——加词需要「选中的正文」或「卡片作者」，
+ * 这两样在本页都不存在，摆一个输入框就多出一条只有这里能走的加词路径。
+ * 路由参数按 `ComboKeywordsParam` 取 uid；规则被别处删掉时按空表显示，不编作者名。
+ */
+@ComponentV2
+export struct ComboKeywordsPage {
+  @Require @Param store: MuteStore;
+  /** 要看的那个组合作者 uid（来自路由参数 `ComboKeywordsParam`）。 */
+  @Require @Param uid: string;
+  @Event onChanged: () => void = () => {
+  };
+
+  @Local editingText: string = '';
+  @Local editText: string = '';
+  /** 删除确认层的开关与待删条目（设计 §8「删除确认」）。 */
+  @Local confirmShown: boolean = false;
+  @Local confirmWord: string = '';
+  private scroller: ListScroller = new ListScroller();
+
+  private combo(): ComboRule | undefined {
+    return this.store.comboOf(this.uid);
+  }
+
+  private words(): ComboKeyword[] {
+    const rule: ComboRule | undefined = this.combo();
+    return rule === undefined ? [] : rule.keywords;
+  }
+
+  /** 作者层开关：关掉后词层开关一律置灰（设计 §2.12.4）。 */
+  private authorEnabled(): boolean {
+    const rule: ComboRule | undefined = this.combo();
+    return rule === undefined ? false : rule.enabled;
+  }
+
+  /** 表头第一行：保存的昵称，空串退回 uid（与组合页同一个口径）。 */
+  private displayName(): string {
+    const rule: ComboRule | undefined = this.combo();
+    if (rule === undefined || rule.nickname.length === 0) {
+      return this.uid;
+    }
+    return rule.nickname;
+  }
+
+  /** 表头第二行只在其昵称不是 uid 本身时出现，避免同一串写两遍。 */
+  private showUidLine(): boolean {
+    const rule: ComboRule | undefined = this.combo();
+    return rule !== undefined && rule.nickname.length > 0 && rule.nickname !== rule.uid;
+  }
+
+  private closeSwipe(): void {
+    try {
+      this.scroller.closeAllSwipeActions();
+    } catch (error) {
+      // 列表还没绑上时平台会拒（100004）：此时也没有展开的条目可收，忽略即可
+    }
+  }
+
+  private startEdit(text: string): void {
+    this.editingText = text;
+    this.editText = text;
+  }
+
+  private commitEdit(text: string): void {
+    const next: string = this.editText;
+    this.editingText = '';
+    this.editText = '';
+    const change: RuleChange = this.store.updateComboKeyword(this.uid, text, next);
+    const message: Resource | undefined = wordMessage(change);
+    if (message !== undefined) {
+      showToast(this.getUIContext(), message);
+      return;
+    }
+    this.onChanged();
+  }
+
+  private setEnabled(text: string, isOn: boolean): void {
+    const change: RuleChange = this.store.setComboKeywordEnabled(this.uid, text, isOn);
+    const message: Resource | undefined = wordMessage(change);
+    if (message !== undefined) {
+      showToast(this.getUIContext(), message);
+      return;
+    }
+    this.onChanged();
+  }
+
+  private remove(text: string): void {
+    const change: RuleChange = this.store.removeComboKeyword(this.uid, text);
+    const message: Resource | undefined = wordMessage(change);
+    if (message !== undefined) {
+      showToast(this.getUIContext(), message);
+      return;
+    }
+    this.onChanged();
+  }
+
+  /** 删除确认（设计 §2.12.4）：标题「删除关键字」，正文就是该词（`combo_keyword_delete_confirm_msg` 的 `%s`）。 */
+  private confirmRemove(text: string): void {
+    this.confirmWord = text;
+    this.confirmShown = true;
+  }
+
+  @Builder
+  editRow(item: ComboKeyword) {
+    Column({ space: 2 }) {
+      Text($r('app.string.combo_keyword_edit_title'))
+        .fontSize(FONT_HINT)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+      Row({ space: GAP }) {
+        TextInput({ text: this.editText, placeholder: $r('app.string.combo_keyword_hint') })
+          .height(INPUT_HEIGHT)
+          .layoutWeight(1)
+          .fontSize(FONT_BODY)
+          .onChange((value: string) => {
+            this.editText = value;
+          })
+        Button($r('app.string.common_save'))
+          .height(INPUT_HEIGHT)
+          .fontSize(FONT_BODY)
+          .onClick(() => {
+            this.commitEdit(item.text);
+          })
+        Button($r('app.string.common_cancel'))
+          .height(INPUT_HEIGHT)
+          .fontSize(FONT_BODY)
+          .backgroundColor(Color.Transparent)
+          .fontColor($r('app.color.title_text'))
+          .onClick(() => {
+            this.editingText = '';
+            this.editText = '';
+          })
+      }
+      .width('100%')
+      .height(INPUT_HEIGHT)
+    }
+    .width('100%')
+    .padding({ top: 2, bottom: 2 })
+  }
+
+  /** 左滑两个圆（设计 §2.7.1 / §2.12.4）：编辑改词，删除走确认。 */
+  @Builder
+  swipeButtons(item: ComboKeyword) {
+    Row({ space: SWIPE_GAP }) {
+      CircleAction({
+        symbol: $r('sys.symbol.square_and_pencil'),
+        bg: $r('app.color.action_edit_bg'),
+        text: $r('app.string.common_edit'),
+        onTap: () => {
+          this.closeSwipe();
+          this.startEdit(item.text);
+        }
+      })
+      CircleAction({
+        symbol: $r('sys.symbol.trash'),
+        bg: $r('app.color.action_delete_bg'),
+        text: $r('app.string.common_delete'),
+        onTap: () => {
+          this.closeSwipe();
+          this.confirmRemove(item.text);
+        }
+      })
+    }
+    .height(ROW_HEIGHT)
+    .padding({ left: SWIPE_EDGE, right: SWIPE_END })
+  }
+
+  @Builder
+  wordRow(item: ComboKeyword) {
+    if (item.text === this.editingText) {
+      this.editRow(item)
+    } else {
+      Row({ space: GAP }) {
+        Text(item.text)
+          .fontSize(FONT_BODY)
+          .fontColor($r('app.color.title_text'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+        // 作者层关掉时整行开关置灰、不可操作（设计 §2.12.4）
+        Toggle({ type: ToggleType.Switch, isOn: item.enabled })
+          .enabled(this.authorEnabled())
+          .onChange((isOn: boolean) => {
+            this.setEnabled(item.text, isOn);
+          })
+      }
+      .width('100%')
+      .height(ROW_HEIGHT)
+    }
+  }
+
+  @Builder
+  headerBlock() {
+    Column({ space: 2 }) {
+      Text(this.displayName())
+        .fontSize(FONT_BODY)
+        .fontColor($r('app.color.title_text'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+      if (this.showUidLine()) {
+        Text(this.uid)
+          .fontSize(FONT_HINT)
+          .fontColor($r('app.color.loading_text'))
+          .width('100%')
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding({ bottom: HEADER_GAP })
+  }
+
+  @Builder
+  emptyOverlay() {
+    Column() {
+      Text($r('app.string.combo_keywords_empty'))
+        .fontSize(FONT_BODY)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: PADDING_H, right: PADDING_H })
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      List({ space: GAP, scroller: this.scroller }) {
+        ListItem() {
+          this.headerBlock()
+        }
+        if (this.words().length > 0) {
+          // 键里带 `enabled`、`text` 与作者层状态：`ForEach` 对同键子节点不重建。
+          // `enabled` 管写盘失败后 Toggle 回退；`text` 管编辑；作者层状态管词开关的置灰跟着变。
+          ForEach(this.words(), (item: ComboKeyword) => {
+            ListItem() {
+              this.wordRow(item)
+            }
+            .swipeAction({
+              end: {
+                builder: () => {
+                  this.swipeButtons(item)
+                }
+              },
+              edgeEffect: SwipeEdgeEffect.Spring
+            })
+          }, (item: ComboKeyword) => item.text + ':' + (item.enabled ? '1' : '0') + ':'
+            + (this.authorEnabled() ? '1' : '0'))
+        }
+      }
+      .width('100%')
+      .height('100%')
+      .align(Alignment.Top)
+      .padding({
+        left: PADDING_H,
+        right: PADDING_H,
+        top: PADDING_V,
+        bottom: ROW_HEIGHT
+      })
+
+      if (this.words().length === 0) {
+        this.emptyOverlay()
+      }
+
+      // 删除确认层（设计 §8 / D48）：共用确认层，盖在本页之上
+      ConfirmDialog({
+        shown: this.confirmShown,
+        title: $r('app.string.combo_keyword_delete_confirm'),
+        message: $r('app.string.combo_keyword_delete_confirm_msg', this.confirmWord),
+        onConfirm: () => {
+          this.confirmShown = false;
+          this.remove(this.confirmWord);
+        },
+        onCancel: () => {
+          this.confirmShown = false;
+        }
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.page_bg'))
+  }
+}

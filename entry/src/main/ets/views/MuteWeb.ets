@@ -8,7 +8,7 @@ import { effectiveForceDark } from '../theme/ThemePolicy';
 import { MuteBridge } from '../bridge/MuteBridge';
 import { MuteStore } from '../store/MuteStore';
 import { FILTER_SCRIPT } from '../filter/FilterScript';
-import { KeywordOutcome, LongPressActions } from './LongPressActions';
+import { ComboOutcome, KeywordOutcome, LongPressActions } from './LongPressActions';
 import { LongPressState } from './LongPressMenu';
 import { showToast } from './Toast';
 
@@ -16,14 +16,15 @@ const DOMAIN: number = 0x0001;
 const TAG: string = 'WeiboHN';
 
 /**
- * 文本菜单两个自定义项的标识（设计 §2.8 A 路径）：`onMenuItemClick` 按它认项。
- * `TextMenuItemId.of(id: ResourceStr)` 收字符串，两个 id 只在本文件用，不与系统项冲突。
- * 文案键按设计点名：`settings_keywords_add`（「添加关键词」）与 `author_add_title`（「屏蔽作者」），
- * 都是纯文本、标签不带选区原文；不取 `menu_add_keyword`——它的值是「添加关键词「%s」」，
- * `content` 收的是 `ResourceStr`、不做插值，拿来会直接露出 `%s`。
+ * 文本菜单三个自定义项的标识（设计 §2.8 A 路径 / §2.12.5）：`onMenuItemClick` 按它认项。
+ * `TextMenuItemId.of(id: ResourceStr)` 收字符串，三个 id 只在本文件用，不与系统项冲突。
+ * 文案键按设计点名：`settings_keywords_add`（「添加关键词」）、`author_add_title`（「屏蔽作者」）
+ * 与 `menu_add_combo`（「添加组合规则」），都是纯文本、标签不带选区原文；不取 `menu_add_keyword`
+ * ——它的值是「添加关键词「%s」」，`content` 收的是 `ResourceStr`、不做插值，拿来会直接露出 `%s`。
  */
 const MENU_ID_KEYWORD: TextMenuItemId = TextMenuItemId.of('mute_add_keyword');
 const MENU_ID_AUTHOR: TextMenuItemId = TextMenuItemId.of('mute_block_author');
+const MENU_ID_COMBO: TextMenuItemId = TextMenuItemId.of('mute_add_combo');
 
 /**
  * 一级菜单的保留名单（设计 §2.8「文本菜单的白名单」/ D42，反馈⑥ 裁定①）：复制 / 全选 / 翻译。
@@ -229,19 +230,22 @@ export struct MuteWeb {
   }
 
   /**
-   * 文本菜单：先按白名单过滤，再追加自家两项（设计 §2.8 A 路径 / D36 / D42）。`Web.editMenuOptions`
+   * 文本菜单：先按白名单过滤，再追加自家三项（设计 §2.8 A 路径 / §2.12.5 / D36 / D42）。`Web.editMenuOptions`
    * 只往系统选词工具条里加项，不替掉它——复制这类系统项要自己重做一遍，而用户要的是「有那个选项可用」。
    *
    * `onCreateMenu` 的返回值就是最终显示项（官方文档原文见 §1.4），所以「去掉搜索 / 问问小艺」只能靠
    * 不返回它们。白名单 = 复制 / 全选 / 翻译，别的系统项一律不保留。
    *
    * `onCreateMenu` 是**同步回调**：判条件只能读那一刻已在原生内存里的东西，不碰页面、不 `runJavaScript`。
-   * 两项**无条件加**：判据若压在选区格上，冷启动后第一次长按时选区还没跨桥到原生，菜单会缺这两项
-   * （用户 2026-11-16 报的现象）。点不点由点击那一刻的事实决定——`onMenuItemClick` 现读选区格，
+   * 加关键词 / 屏蔽作者两项**无条件加**：判据若压在选区格上，冷启动后第一次长按时选区还没跨桥到原生，
+   * 菜单会缺这两项（用户 2026-11-16 报的现象）。点不点由点击那一刻的事实决定——`onMenuItemClick` 现读选区格，
    * 取不到就给一句提示，不静默返回。
    *
+   * 「添加组合规则」按设计 §2.12.5 相反：uid 为空时**不出该项**——组合项要能归属到一位作者，
+   * 而屏蔽作者本身在无 uid 时仍可点（给提示），两者不是同一个动作。点它时 uid 再读一次（见 addSelectedCombo）。
+   *
    * 「输入框内不拦截」（需求 F5）改判 `pressInEditable()`：那是手指落下时就同步推过来的，不受选区推送的
-   * 时序影响；为真时原样返回系统菜单——既不追加两项，也不做白名单过滤。
+   * 时序影响；为真时原样返回系统菜单——既不追加三项，也不做白名单过滤。
    *
    * 点击时 `return false`（D47）：SDK 原文「Returning true prevents the system callback from executing, while
    * returning false continues with the system callback.」——`false` 就是**放行**，工具条随系统自己的收掉动作消失。
@@ -265,6 +269,9 @@ export struct MuteWeb {
         }
         items.push({ content: $r('app.string.settings_keywords_add'), id: MENU_ID_KEYWORD });
         items.push({ content: $r('app.string.author_add_title'), id: MENU_ID_AUTHOR });
+        if (this.bridge.selectionUid().length > 0) {
+          items.push({ content: $r('app.string.menu_add_combo'), id: MENU_ID_COMBO });
+        }
         return items;
       },
       onMenuItemClick: (menuItem: TextMenuItem, range: TextRange): boolean => {
@@ -275,6 +282,10 @@ export struct MuteWeb {
         }
         if (menuItem.id.equals(MENU_ID_AUTHOR)) {
           this.blockSelectedAuthor(ui);
+          return false;
+        }
+        if (menuItem.id.equals(MENU_ID_COMBO)) {
+          this.addSelectedCombo(ui);
           return false;
         }
         return false;
@@ -316,6 +327,32 @@ export struct MuteWeb {
     }
     this.actions().blockAuthor(ui, uid, (blocked: string) => {
       this.longPress.showUndoAuthor(blocked);
+    });
+  }
+
+  /**
+   * A 路径的「添加组合规则」（设计 §2.12.5）：uid 取选区格（选区锚点所在卡片的作者），词取选中原文。
+   * 与 B 路径共用 `LongPressActions.addCombo`：读昵称 → 落表 → 撤销条。
+   * 超长（> 30 字）不直接加：复用长按菜单的编辑框预填，保存时再落表。
+   * uid 在 onCreateMenu 已经判过一次；这里再读是防御点击那一刻选区格已被清空的情形。
+   */
+  private addSelectedCombo(ui: UIContext): void {
+    const uid: string = this.bridge.selectionUid();
+    if (uid.length === 0) {
+      showToast(ui, $r('app.string.combo_author_no_uid'));
+      return;
+    }
+    const text: string = this.bridge.selectionText();
+    if (text.length === 0) {
+      showToast(ui, $r('app.string.combo_keyword_empty'));
+      return;
+    }
+    this.actions().addCombo(ui, uid, text, (outcome: ComboOutcome) => {
+      if (outcome.added.length > 0) {
+        this.longPress.showUndoCombo(uid, outcome.added, outcome.created);
+      } else if (outcome.editor.length > 0) {
+        this.longPress.openComboEditor(uid, outcome.editor);
+      }
     });
   }
 

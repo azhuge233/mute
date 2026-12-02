@@ -4,7 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { AuthorParseResult, AuthorRule, parseAuthorInput } from '../../data/RuleData';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
-import { CircleAction, SWIPE_EDGE, SWIPE_END } from '../CircleAction';
+import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { showToast } from '../Toast';
 import { UndoBar } from '../UndoBar';
@@ -38,16 +38,16 @@ function authorLabel(item: AuthorRule): string {
 }
 
 /**
- * 作者子页（需求 F3 / F6，设计 §2.7.1 / §2.7.6 / D49）：添加框（uid 或主页链接）、列表（开关；左滑露出
- * 一个圆形删除按钮）、添加后 5 秒撤销条。
+ * 作者子页（需求 F3 / F6，设计 §2.7.1 / §2.7.6 / §2.12.6）：添加框（uid 或主页链接）、列表（开关；左滑露出
+ * 编辑（绿）与删除（红）两个圆形按钮，编辑进入行内改名）、添加后 5 秒撤销条。
  *
  * 本页没有搜索（设计 §2.7.1）：规则表通常只有十几条，翻一遍比输入还快。列表恒显示全表，
  * 过滤分支一并撤除——留一个可选可空的查询串，只会让「看到的表是不是全表」变成一个要追问的问题。
  *
- * **左滑只给一个圆**（D49）：作者条目只有「删除」一个动作，第二个圆没有内容可放（台账 #7 的落脚点）。
- * 圆的尺寸、配色与面板三档间距与关键词页共用 `views/CircleAction.ets`——单圆照样用那三档：
- * 贴条目 20、面板右端 8，面板宽 20 + 40 + 8 = 68。列表本体是 `List` + `ListItem`：`swipeAction`
- * 只能挂 `ListItem`，整页因此是 `List`（添加框也是列表项），不套一层 `Scroll`——嵌套滚动会把手指交给内层列表。
+ * **左滑两个圆**（A36，2026-12-02 同步改）：作者条目与组合页一样——编辑圆只改作者名（行内输入框 +
+ * 保存 / 取消；保存空串 = 清空昵称、列表退回显示 uid），删除圆走确认；两处入口一致（F14）。
+ * 圆的尺寸、配色与面板三档间距与关键词页共用 `views/CircleAction.ets`。列表本体是 `List` + `ListItem`：
+ * `swipeAction` 只能挂 `ListItem`，整页因此是 `List`（添加框也是列表项），不套一层 `Scroll`。
  *
  * 删除走共用确认层（设计 §8「删除确认」/ D48）：与关键词页、账号列表、清空全部规则同一形。
  *
@@ -62,6 +62,8 @@ export struct AuthorsPage {
   };
 
   @Local input: string = '';
+  @Local editingUid: string = '';
+  @Local editText: string = '';
   @Local undoVisible: boolean = false;
   @Local undoToken: number = 0;
   /** 删除确认层的开关与待删条目（设计 §8「删除确认」/ D48）。 */
@@ -117,7 +119,8 @@ export struct AuthorsPage {
   }
 
   private commitAdd(uid: string): void {
-    const change: RuleChange = this.store.addAuthor(uid);
+    // 设置页没有 Web 控制器，读不到昵称——传空串，列表与条带退回 uid（D79）
+    const change: RuleChange = this.store.addAuthor(uid, '');
     const message: Resource | undefined = authorMessage(change);
     if (message !== undefined) {
       showToast(this.getUIContext(), message);
@@ -173,6 +176,25 @@ export struct AuthorsPage {
     this.onChanged();
   }
 
+  private startEdit(item: AuthorRule): void {
+    this.editingUid = item.uid;
+    this.editText = item.nickname;
+  }
+
+  /** 保存：空串 = 清空昵称、列表退回显示 uid（A36 / 设计 §2.12.6），落盘由 store 做。 */
+  private commitEdit(uid: string): void {
+    const text: string = this.editText;
+    this.editingUid = '';
+    this.editText = '';
+    const change: RuleChange = this.store.renameAuthor(uid, text);
+    const message: Resource | undefined = authorMessage(change);
+    if (message !== undefined) {
+      showToast(this.getUIContext(), message);
+      return;
+    }
+    this.onChanged();
+  }
+
   @Builder
   addBlock() {
     Column({ space: GAP }) {
@@ -201,13 +223,21 @@ export struct AuthorsPage {
   }
 
   /**
-   * 左滑露出的那一个圆形删除按钮（设计 §2.7.1 / D49）：红底白字 `trash` 符号，点它弹确认。
-   * 三档间距取自 `views/CircleAction.ets`（D28）：贴条目 `SWIPE_EDGE`、面板右端 `SWIPE_END`；
-   * 只有一个圆，所以没有两圆之间的那一档。
+   * 左滑露出的两个圆形按钮（设计 §2.7.1 / §2.12.6 / A36）：编辑进行内改名，删除走确认。
+   * 三档间距与圆的尺寸取自 `views/CircleAction.ets`（D28）：贴条目 20、两圆之间 12、面板右端 8。
    */
   @Builder
   swipeButtons(item: AuthorRule) {
-    Row() {
+    Row({ space: SWIPE_GAP }) {
+      CircleAction({
+        symbol: $r('sys.symbol.square_and_pencil'),
+        bg: $r('app.color.action_edit_bg'),
+        text: $r('app.string.common_edit'),
+        onTap: () => {
+          this.closeSwipe();
+          this.startEdit(item);
+        }
+      })
       CircleAction({
         symbol: $r('sys.symbol.trash'),
         bg: $r('app.color.action_delete_bg'),
@@ -223,32 +253,75 @@ export struct AuthorsPage {
   }
 
   @Builder
-  authorRow(item: AuthorRule) {
-    Row({ space: GAP }) {
-      Column({ space: 2 }) {
-        // 昵称只作显示，命中按 uid（需求 F3）；没有昵称时显示 uid
-        Text(authorLabel(item))
+  editRow(item: AuthorRule) {
+    Column({ space: 2 }) {
+      Text($r('app.string.author_rename_title'))
+        .fontSize(FONT_HINT)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+      Row({ space: GAP }) {
+        TextInput({ text: this.editText, placeholder: $r('app.string.author_rename_hint') })
+          .height(INPUT_HEIGHT)
+          .layoutWeight(1)
           .fontSize(FONT_BODY)
+          .onChange((value: string) => {
+            this.editText = value;
+          })
+        Button($r('app.string.common_save'))
+          .height(INPUT_HEIGHT)
+          .fontSize(FONT_BODY)
+          .onClick(() => {
+            this.commitEdit(item.uid);
+          })
+        Button($r('app.string.common_cancel'))
+          .height(INPUT_HEIGHT)
+          .fontSize(FONT_BODY)
+          .backgroundColor(Color.Transparent)
           .fontColor($r('app.color.title_text'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-        if (item.nickname.length > 0) {
-          Text(item.uid)
-            .fontSize(FONT_HINT)
-            .fontColor($r('app.color.loading_text'))
-            .width('100%')
-        }
+          .onClick(() => {
+            this.editingUid = '';
+            this.editText = '';
+          })
       }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      Toggle({ type: ToggleType.Switch, isOn: item.enabled })
-        .onChange((isOn: boolean) => {
-          this.setEnabled(item.uid, isOn);
-        })
+      .width('100%')
+      .height(INPUT_HEIGHT)
     }
     .width('100%')
-    .height(ROW_HEIGHT)
+    .padding({ top: 2, bottom: 2 })
+  }
+
+  @Builder
+  authorRow(item: AuthorRule) {
+    if (item.uid === this.editingUid) {
+      this.editRow(item)
+    } else {
+      Row({ space: GAP }) {
+        Column({ space: 2 }) {
+          // 昵称只作显示，命中按 uid（需求 F3）；没有昵称时显示 uid
+          Text(authorLabel(item))
+            .fontSize(FONT_BODY)
+            .fontColor($r('app.color.title_text'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+          // 有真昵称时才写第二行 uid；昵称就是 uid 时不重复
+          if (item.nickname.length > 0 && item.nickname !== item.uid) {
+            Text(item.uid)
+              .fontSize(FONT_HINT)
+              .fontColor($r('app.color.loading_text'))
+              .width('100%')
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        Toggle({ type: ToggleType.Switch, isOn: item.enabled })
+          .onChange((isOn: boolean) => {
+            this.setEnabled(item.uid, isOn);
+          })
+      }
+      .width('100%')
+      .height(ROW_HEIGHT)
+    }
   }
 
   @Builder

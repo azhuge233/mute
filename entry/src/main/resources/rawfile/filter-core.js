@@ -66,29 +66,40 @@
   }
 
   /**
-   * 判定（设计 §2.3）：返回 { reason, keyword, keywords, authorUid } 或 null。顺序先关键词、后作者。
+   * 判定（设计 §2.3 / §2.12.3）：返回 { reason, keyword, keywords, authorUid, combos } 或 null。
+   * 三支（全局关键词 / 组合 / 作者）每次调用都算完再拼返回，reason 只给计数行用（关键词 > 组合 > 作者），
+   * 不影响条带内容。
    *
-   * - input  = { texts, uid, repostUid }：texts 是正文与转发正文（引擎侧已摊平）；
-   * - config = { filterEnabled, keywords, authorUids }：两张规则表只含启用的条目。
+   * - input  = { texts, comboTexts, uid, repostUid }：`texts` 是四段（正文 / 转发正文 / 话题 / @，全局词用），
+   *   `comboTexts` 是两段（正文与转发原文，组合词用——组合不吃话题与 @，F14 / §2.12.3）；
+   * - config = { filterEnabled, keywords, authors, combos }：三张规则表只含启用的条目；
+   *   `authors` 每项 `{ uid, name }`（D79：作者段条带读 `name`，空则 uid）。
    *
    * 关键词按规则表顺序取第一条命中（多条命中取靠前的一条）；作者命中 uid 或转发原帖作者即算。
+   * 组合命中要求两件事同时成立（F14）：作者 uid 或转发原帖作者 uid 等于组合 uid，且该组合某个词命中正文
+   * 或转发原文。作者与词分开出现都不算——「作者单独出现不挡、词在别人那里出现不挡」是这一维的全部意义。
    * filterEnabled 为假时一律 null，由引擎的 rescan() 把隐藏的卡还原成可见。
    *
-   * 两个新字段是读数补充，不改判定结论（设计 §2.3 第 18 条 / D73）：
+   * 返回项是读数补充，不改判定结论（设计 §2.3 第 18 条 / D73 / §2.12.3）：
    *  - keywords：全部命中的规则原文，按规则表顺序；空数组表示没命中关键词。占位条带要把命中的词全列出来，
    *    在引擎侧再跑一遍规则表就成了同一件事的第二份判据——全部命中本来就是这里循环的现成结果。
+   *  - combos：组合命中项 [{ name, keywords }]，按规则表顺序；name 是保存的昵称（空则 uid），
+   *    keywords 是该组合命中的词（按规则内顺序）。条带按它写 `<作者名> + <词>`。
    *  - authorUid：作者规则命中的那个 uid（卡片作者或转发原帖作者，卡片作者优先）；空串表示没命中作者。
    *    条带按它决定写哪一位作者的昵称，写成转发者的昵称就是把被屏蔽的那位作者写错。
-   * 两条规则可能同时命中，所以 authorUid 在命中关键词时也要算出来。
+   * 多条规则可能同时命中，所以三支的命中结果都要算出来。
    */
   function judge(input, config) {
     if (!config || config.filterEnabled !== true) {
       return null;
     }
     var texts = (input && input.texts) ? input.texts : [];
-    var keywords = config.keywords ? config.keywords : [];
+    var uid = (input && typeof input.uid === 'string') ? input.uid : '';
+    var repostUid = (input && typeof input.repostUid === 'string') ? input.repostUid : '';
     var i;
     var t;
+    var w;
+    var keywords = config.keywords ? config.keywords : [];
     var matched = [];
     for (i = 0; i < keywords.length; i++) {
       var rule = keywords[i];
@@ -105,9 +116,47 @@
         }
       }
     }
-    var uids = config.authorUids ? config.authorUids : [];
-    var uid = (input && typeof input.uid === 'string') ? input.uid : '';
-    var repostUid = (input && typeof input.repostUid === 'string') ? input.repostUid : '';
+    var combos = config.combos ? config.combos : [];
+    var comboTexts = (input && Array.isArray(input.comboTexts)) ? input.comboTexts : [];
+    var comboHits = [];
+    for (i = 0; i < combos.length; i++) {
+      var combo = combos[i];
+      if (!combo || typeof combo.uid !== 'string' || combo.uid.length === 0) {
+        continue;
+      }
+      // 作者一半：发帖人或被转发原帖作者任一是该组合的 uid（与作者屏蔽同一条）
+      var authorSide = (uid.length > 0 && combo.uid === uid)
+        || (repostUid.length > 0 && combo.uid === repostUid);
+      if (!authorSide) {
+        continue;
+      }
+      var words = Array.isArray(combo.keywords) ? combo.keywords : [];
+      var hitWords = [];
+      for (w = 0; w < words.length; w++) {
+        var word = words[w];
+        var wordNeedle = normalize(word);
+        if (wordNeedle.length === 0) {
+          continue;
+        }
+        // 词面只有正文与转发原文两段（comboTexts）：话题 / @ 不进组合的匹配面，F14 与 §2.12.3 同一条
+        for (t = 0; t < comboTexts.length; t++) {
+          if (normalize(comboTexts[t]).indexOf(wordNeedle) !== -1) {
+            hitWords.push(word);
+            break;
+          }
+        }
+      }
+      if (hitWords.length > 0) {
+        // 空昵称退回 uid：列表与条带读的是同一个显示名
+        var comboName = (typeof combo.name === 'string' && combo.name.length > 0) ? combo.name : combo.uid;
+        comboHits.push({ name: comboName, keywords: hitWords });
+      }
+    }
+    var authors = config.authors ? config.authors : [];
+    var uids = [];
+    for (var ai = 0; ai < authors.length; ai++) {
+      if (authors[ai] && typeof authors[ai].uid === 'string') { uids.push(authors[ai].uid); }
+    }
     var authorUid = '';
     if (uid.length > 0 && contains(uids, uid)) {
       authorUid = uid;
@@ -115,10 +164,18 @@
       authorUid = repostUid;
     }
     if (matched.length > 0) {
-      return { reason: 'keyword', keyword: matched[0], keywords: matched, authorUid: authorUid };
+      return {
+        reason: 'keyword',
+        keywords: matched,
+        authorUid: authorUid,
+        combos: comboHits
+      };
+    }
+    if (comboHits.length > 0) {
+      return { reason: 'combo', keywords: [], authorUid: authorUid, combos: comboHits };
     }
     if (authorUid.length > 0) {
-      return { reason: 'author', keywords: [], authorUid: authorUid };
+      return { reason: 'author', keywords: [], authorUid: authorUid, combos: [] };
     }
     return null;
   }

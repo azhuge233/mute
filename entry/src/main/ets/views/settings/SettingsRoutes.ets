@@ -1,4 +1,9 @@
-import { BlurStrategy, HdsNavDestination, HdsNavigationTitleBarOptions } from '@kit.UIDesignKit';
+import {
+  BlurStrategy,
+  HdsNavDestination,
+  HdsNavigationMenuItemOptions,
+  HdsNavigationTitleBarOptions
+} from '@kit.UIDesignKit';
 import { AccountViewState } from '../../account/AccountViewState';
 import { CacheView } from '../../data/CacheService';
 import { MuteStore } from '../../store/MuteStore';
@@ -6,6 +11,9 @@ import { AboutPage } from './AboutPage';
 import { AccountPage } from './AccountPage';
 import { AppearancePage } from './AppearancePage';
 import { AuthorsPage } from './AuthorsPage';
+import { ComboKeywordsPage } from './ComboKeywordsPage';
+import { ComboPage } from './ComboPage';
+import { HelpPage } from './HelpPage';
 import { KeywordsPage } from './KeywordsPage';
 import { RulesPage } from './RulesPage';
 import { SideKeyState } from '../SideKeyScroll';
@@ -14,19 +22,30 @@ import { SettingsUnavailable } from './SettingsRow';
 import { StoragePage } from './StoragePage';
 import { TransferPage } from './TransferPage';
 
-/** 九个页面（主页 + 八个）的路由名（设计 §2.7.1）：`pushPathByName` 与 `navDestination` 的 builder 共用这几处。 */
+/** 十二个页面（主页 + 十一个）的路由名（设计 §2.7.1）：`pushPathByName` 与 `navDestination` 的 builder 共用这几处。 */
 export const ROUTE_SETTINGS: string = 'settings';
 export const ROUTE_APPEARANCE: string = 'settings/appearance';
 export const ROUTE_RULES: string = 'settings/rules';
 export const ROUTE_KEYWORDS: string = 'settings/keywords';
 export const ROUTE_AUTHORS: string = 'settings/authors';
+export const ROUTE_COMBO: string = 'settings/combo';
+export const ROUTE_COMBO_KEYWORDS: string = 'settings/combo/keywords';
+export const ROUTE_HELP: string = 'settings/help';
 export const ROUTE_ACCOUNT: string = 'settings/account';
 export const ROUTE_STORAGE: string = 'settings/storage';
 export const ROUTE_TRANSFER: string = 'settings/transfer';
 export const ROUTE_ABOUT: string = 'settings/about';
 
 /**
- * 宿主递给八个子页 `HdsNavDestination` 的状态与回调（主设置页也是 `HdsNavDestination`，但它的参数是 `onOpen` 与 `accountView`，不走这个包）。
+ * 组合关键字页的路由参数（设计 §2.12.4）：去哪个 uid 的关键字列表。
+ * 必须是一个声明过的类型：ArkTS 不接受未声明类型的对象字面量，也不给路由参数做结构推断。
+ */
+export interface ComboKeywordsParam {
+  uid: string;
+}
+
+/**
+ * 宿主递给十一个子页 `HdsNavDestination` 的状态与回调（主设置页也是 `HdsNavDestination`，但它的参数是 `onOpen` 与 `accountView`，不走这个包）。
  *
  * 为什么打包成一个参数：`navDestination` 的 builder 是全局 `@Builder`，拿不到宿主的状态
  * （没有 `this`），只能由宿主把这一层的输入与动作显式送进来。页面各自只取自己那几个字段，
@@ -68,6 +87,15 @@ function titleOf(name: string): Resource {
   if (name === ROUTE_AUTHORS) {
     return $r('app.string.settings_group_authors');
   }
+  if (name === ROUTE_COMBO) {
+    return $r('app.string.settings_combos');
+  }
+  if (name === ROUTE_COMBO_KEYWORDS) {
+    return $r('app.string.settings_combo_keywords');
+  }
+  if (name === ROUTE_HELP) {
+    return $r('app.string.settings_help');
+  }
   if (name === ROUTE_ACCOUNT) {
     return $r('app.string.account_title');
   }
@@ -104,12 +132,15 @@ function routeOf(target: SettingsTarget): string {
 }
 
 /**
- * 子页标题栏（设计 §2.7.3）：归 HDS——`HdsNavDestination.titleBar` 给标题，返回按钮取 HDS 默认圆形样式。
+ * 子页标题栏（设计 §2.7.3 / §2.12.4）：归 HDS——`HdsNavDestination.titleBar` 给标题，返回按钮取 HDS 默认圆形样式。
  * 自绘箭头已撤除：手绘的箭头与 HDS 的圆形按钮不是同一套视觉，需求 F1 要的是后者。
  * 返回仍是 `pathStack.pop()`，由 HDS 的返回入口触发（`hideBackButton` 留默认假值就是「显示」）。
  * 滚动渐变与模糊不做（设计 §8、D14）：两项都**显式关掉**，与主界面标题栏同一个口径（`views/NavTitleBar.ets`）。
+ *
+ * 屏蔽规则页右上角多一个帮助按钮（设计 §2.12.4）：走 `titleBar.content.menu`，点它推帮助页。
+ * 回调需要路由栈，所以标题栏配置从环境包里取 `stack`——标题本身仍按路由给。
  */
-function titleBarOf(name: string): HdsNavigationTitleBarOptions {
+function titleBarOf(name: string, env: SettingsEnv): HdsNavigationTitleBarOptions {
   const options: HdsNavigationTitleBarOptions = {
     content: {
       title: { mainTitle: titleOf(name) }
@@ -124,19 +155,49 @@ function titleBarOf(name: string): HdsNavigationTitleBarOptions {
       blurStrategy: BlurStrategy.DISABLE
     }
   };
+  if (name === ROUTE_RULES) {
+    const help: HdsNavigationMenuItemOptions[] = [
+      {
+        content: {
+          icon: $r('sys.symbol.questionmark_circle'),
+          label: $r('app.string.settings_help'),
+          action: () => {
+            env.stack.pushPathByName(ROUTE_HELP, null);
+          }
+        }
+      }
+    ];
+    options.content = {
+      title: { mainTitle: titleOf(name) },
+      menu: { value: help }
+    };
+  }
   return options;
 }
 
 /**
- * 设置页九个 `HdsNavDestination` 的 builder（设计 §2.7.1 / §2.7.3）：宿主只挂这一处，
+ * 组合关键字页从路由参数取 uid（设计 §2.12.4）：参数缺失或形状不对时返回空串，
+ * 页面按「找不到这一条」显示空表——不把空串当成某个 uid 去查。
+ */
+function comboUidOf(param: Object): string {
+  if (param === undefined || param === null) {
+    return '';
+  }
+  const typed: ComboKeywordsParam = param as ComboKeywordsParam;
+  return typeof typed.uid === 'string' ? typed.uid : '';
+}
+
+/**
+ * 设置页十二个 `HdsNavDestination` 的 builder（设计 §2.7.1 / §2.7.3 / §2.12.4）：宿主只挂这一处，
  * 逐页的 builder 不占宿主的行数（宿主在单文件 500 行判据上没有余量）。
  *
  * 每页的路由名与标题都来自这一个入口：返回值只有一个 `HdsNavDestination`，页面按 `name` 分支长在它里面——
- * 外层容器与标题栏只有一份，九个分支只换内容。规则副本没建起来时不装出空表，九个路由都只显示
- * 一句「规则还没加载完」。
+ * 外层容器与标题栏只有一份，十二个分支只换内容。规则副本没建起来时不装出空表，各路由都只显示
+ * 一句「规则还没加载完」。`param` 是 `NavPathStack.pushPathByName` 带过来的路由参数（设计 §2.12.4：
+ * 目前只有组合关键字页用它）。
  */
 @Builder
-export function settingsDestination(name: string, env: SettingsEnv) {
+export function settingsDestination(name: string, env: SettingsEnv, param: Object) {
   HdsNavDestination() {
     Column() {
       if (env.store === undefined) {
@@ -170,10 +231,34 @@ export function settingsDestination(name: string, env: SettingsEnv) {
           onOpenAuthors: () => {
             env.stack.pushPathByName(ROUTE_AUTHORS, null);
           },
+          onOpenCombos: () => {
+            env.stack.pushPathByName(ROUTE_COMBO, null);
+          },
           onOpenTransfer: () => {
             env.stack.pushPathByName(ROUTE_TRANSFER, null);
           }
         })
+      } else if (name === ROUTE_COMBO) {
+        ComboPage({
+          store: env.store,
+          onChanged: () => {
+            env.onChanged();
+          },
+          onOpenKeywords: (uid: string) => {
+            const routeParam: ComboKeywordsParam = { uid: uid };
+            env.stack.pushPathByName(ROUTE_COMBO_KEYWORDS, routeParam);
+          }
+        })
+      } else if (name === ROUTE_COMBO_KEYWORDS) {
+        ComboKeywordsPage({
+          store: env.store,
+          uid: comboUidOf(param),
+          onChanged: () => {
+            env.onChanged();
+          }
+        })
+      } else if (name === ROUTE_HELP) {
+        HelpPage()
       } else if (name === ROUTE_KEYWORDS) {
         KeywordsPage({
           store: env.store,
@@ -228,5 +313,5 @@ export function settingsDestination(name: string, env: SettingsEnv) {
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
   }
-  .titleBar(titleBarOf(name))
+  .titleBar(titleBarOf(name, env))
 }

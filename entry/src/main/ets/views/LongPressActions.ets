@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { promptAction, UIContext } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { MuteStore, RuleChange } from '../store/MuteStore';
+import { ComboAddOutcome, MuteStore, RuleChange } from '../store/MuteStore';
 import { normalizeKeyword } from '../data/RuleData';
 import { readAuthorNickname } from '../account/NicknameReader';
 import { showToast } from './Toast';
@@ -64,7 +64,17 @@ export interface KeywordOutcome {
 }
 
 /**
- * 长按菜单的动作（设计 §2.8）：复制、打开链接、屏蔽作者、添加关键词、撤销。
+ * 添加组合词的结果（设计 §2.12.5）：与 `KeywordOutcome` 同形，另带 `created`——
+ * 新建的整条撤销 = 删整条，追加的词撤销 = 只删该词。
+ */
+export interface ComboOutcome {
+  added: string;
+  editor: string;
+  created: boolean;
+}
+
+/**
+ * 长按菜单的动作（设计 §2.8 / §2.12.5）：复制、打开链接、屏蔽作者、添加关键词、添加组合规则、撤销。
  *
  * 全部不碰界面状态——菜单的显隐、撤销条的计时在 `views/LongPressMenu.ets`；
  * 这里只做「读上下文 → 落盘 → 提示 → 通知重扫」这一串。`UIContext` 每次调用现取：
@@ -223,7 +233,7 @@ export class LongPressActions {
           if (result.index !== 0) {
             return;
           }
-          if (this.commitAuthor(ui, uid)) {
+          if (this.commitAuthor(ui, uid, nickname)) {
             onAdded(uid);
           }
         })
@@ -233,13 +243,13 @@ export class LongPressActions {
     });
   }
 
-  private commitAuthor(ui: UIContext, uid: string): boolean {
+  private commitAuthor(ui: UIContext, uid: string, nickname: string): boolean {
     const store: MuteStore | undefined = this.store;
     if (store === undefined) {
       this.toast(ui, $r('app.string.toast_rules_not_loaded'));
       return false;
     }
-    const change: RuleChange = store.addAuthor(uid);
+    const change: RuleChange = store.addAuthor(uid, nickname);
     if (change === RuleChange.PARSE_FAILED) {
       this.toast(ui, $r('app.string.author_parse_failed'));
       return false;
@@ -254,6 +264,63 @@ export class LongPressActions {
     }
     this.changed();
     return true;
+  }
+
+  // ---- 组合屏蔽（需求 F14 / 设计 §2.12.5） ----
+
+  /**
+   * 添加组合词：两条长按入口共用这一处。先读昵称再落表——昵称读不到就把 uid 当名字（F14）。
+   * 空词拒绝、超长转编辑框（文本路径）或提示过长（输入框路径由调用方处置）、重复提示。
+   * `onAdded` 在异步读昵称完成、落表之后才回调：撤销条要等结果，不能先出条后落表。
+   */
+  addCombo(ui: UIContext, uid: string, raw: string, onAdded: (outcome: ComboOutcome) => void): void {
+    const cleanUid: string = uid.trim();
+    if (cleanUid.length === 0) {
+      this.toast(ui, $r('app.string.combo_author_no_uid'));
+      onAdded({ added: '', editor: '', created: false });
+      return;
+    }
+    const text: string = normalizeKeyword(raw);
+    if (text.length === 0) {
+      this.toast(ui, $r('app.string.combo_keyword_empty'));
+      onAdded({ added: '', editor: '', created: false });
+      return;
+    }
+    if (text.length > KEYWORD_MAX_LENGTH) {
+      onAdded({ added: '', editor: text, created: false });
+      return;
+    }
+    readAuthorNickname(this.controller, cleanUid).then((nickname: string) => {
+      const name: string = nickname.length > 0 ? nickname : cleanUid;
+      onAdded(this.commitCombo(ui, cleanUid, name, text));
+    });
+  }
+
+  private commitCombo(ui: UIContext, uid: string, name: string, text: string): ComboOutcome {
+    const store: MuteStore | undefined = this.store;
+    if (store === undefined) {
+      this.toast(ui, $r('app.string.toast_rules_not_loaded'));
+      return { added: '', editor: '', created: false };
+    }
+    const result: ComboAddOutcome = store.addComboKeyword(uid, name, text);
+    if (result.change === RuleChange.EMPTY) {
+      this.toast(ui, $r('app.string.combo_keyword_empty'));
+      return { added: '', editor: '', created: false };
+    }
+    if (result.change === RuleChange.DUP) {
+      this.toast(ui, $r('app.string.combo_keyword_dup'));
+      return { added: '', editor: '', created: false };
+    }
+    if (result.change === RuleChange.PARSE_FAILED) {
+      this.toast(ui, $r('app.string.combo_author_no_uid'));
+      return { added: '', editor: '', created: false };
+    }
+    if (result.change === RuleChange.WRITE_FAILED) {
+      this.toast(ui, $r('app.string.toast_save_failed'));
+      return { added: '', editor: '', created: false };
+    }
+    this.changed();
+    return { added: result.text, editor: '', created: result.created };
   }
 
   // ---- 撤销（设计 §2.8「添加后的动作」） ----
@@ -274,6 +341,16 @@ export class LongPressActions {
       return;
     }
     this.reportUndo(ui, store.removeAuthor(uid));
+  }
+
+  /** 组合撤销（设计 §2.12.5）：新建的整条删、追加的只删该词。 */
+  undoCombo(ui: UIContext, uid: string, text: string, created: boolean): void {
+    const store: MuteStore | undefined = this.store;
+    if (store === undefined) {
+      this.toast(ui, $r('app.string.toast_rules_not_loaded'));
+      return;
+    }
+    this.reportUndo(ui, created ? store.removeCombo(uid) : store.removeComboKeyword(uid, text));
   }
 
   /** 撤销失败要分清是「条目已不在」还是「写不进盘」：两件事的处置不同。 */

@@ -52,7 +52,7 @@ export const ENGINE_SCRIPT: string = `
   var writingScroll = false;
 
   var core = (typeof globalThis !== 'undefined' && globalThis.__muteCore) ? globalThis.__muteCore : null;
-  var cfg = { filterEnabled: false, keywords: [], authorUids: [] };
+  var cfg = { filterEnabled: false, keywords: [], authors: [], combos: [] };
   var configReady = false;
   var booted = false;
   var announced = false;
@@ -284,38 +284,49 @@ export const ENGINE_SCRIPT: string = `
   // 条带同一刻消失、卡片回到原样。所有命中卡同一写法，没有末卡例外。
 
   /**
-   * 作者昵称（设计 §2.3 第 18 条 / D33）：取卡片里那条作者链接的文本，读不到退回 uid（不写空白）。
-   * 按 authorUid 认是哪一位作者：先比卡片作者那条链接，再比转发原帖作者那条。
+   * 作者段的名字（设计 §2.3 第 18 条 / D79）：读载荷里保存的昵称，空则退回 uid。
+   * 引擎不再从页面回读昵称——那样改名只改列表、条带名字不跟着变（A36）。
    */
-  function nickOf(card, uid) {
-    var name = '';
-    if (card && uid) {
-      var link = card.querySelector(SELECTORS.authorLink);
-      if (link && uidOf(link) === uid) {
-        name = trimText(link.textContent || '');
-      } else {
-        var repost = card.querySelector(SELECTORS.repostAuthorLink);
-        if (repost && uidOf(repost) === uid) { name = trimText(repost.textContent || ''); }
+  function authorName(uid) {
+    var list = (cfg && cfg.authors) ? cfg.authors : [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].uid === uid) {
+        return (typeof list[i].name === 'string' && list[i].name.length > 0) ? list[i].name : uid;
       }
     }
-    return (name.length > 0) ? name : uid;
+    return uid;
   }
 
   /**
-   * 条带里的来源（设计 §2.3 第 18 条 / D73）：关键词命中列出全部命中词（按规则表顺序、顿号分隔），作者命中写
-   * 「屏蔽作者 <昵称>」，两类同中则两段都写。取哪一位作者的昵称由 judge 回的 authorUid 定：等于卡片作者的 uid
-   * 取卡片作者，等于转发原帖作者的 uid 取原帖作者——写成转发者的昵称，就是把被屏蔽的那位作者写错。
+   * 条带里的来源（设计 §2.3 第 18 条 / D73 / §2.12.3）：关键词命中列出全部命中词（按规则表顺序、顿号分隔），
+   * 组合命中写「<作者名> + <词>」（≤3 个全列；>3 列前三个并接「等 N 个」），作者命中写「屏蔽作者 <昵称>」，
+   * 多段同中按「全局词 → 组合 → 作者」用「 · 」连接。
+   * 取哪一位作者的昵称由 judge 回的 authorUid 定：等于卡片作者的 uid 取卡片作者，等于转发原帖作者的 uid
+   * 取原帖作者——写成转发者的昵称，就是把被屏蔽的那位作者写错。组合段的作者名直接用载荷里的 name
+   * （添加时保存的昵称，空则 uid），不在页面侧回读。
    * 文案只进卡片的 WHY_ATTR，由 ::before 的 attr() 呈现，不插任何节点。
    */
-  function whyTextOf(hit, card) {
+  function whyTextOf(hit) {
+    var parts = [];
     var words = (hit && hit.keywords) ? hit.keywords : [];
-    var out = words.join('、');
-    var uid = (hit && hit.authorUid) ? hit.authorUid : '';
-    if (uid.length > 0) {
-      var who = '屏蔽作者 ' + nickOf(card, uid);
-      out = (out.length > 0) ? (out + ' · ' + who) : who;
+    if (words.length > 0) { parts.push(words.join('、')); }
+    var combos = (hit && hit.combos) ? hit.combos : [];
+    for (var c = 0; c < combos.length; c++) {
+      var combo = combos[c];
+      if (!combo) { continue; }
+      var comboWords = combo.keywords ? combo.keywords : [];
+      var listed = '';
+      var shown = (comboWords.length > 3) ? 3 : comboWords.length;
+      for (var w = 0; w < shown; w++) {
+        listed = (listed.length > 0) ? (listed + '、' + comboWords[w]) : comboWords[w];
+      }
+      if (comboWords.length > 3) { listed = listed + '等 ' + comboWords.length + ' 个'; }
+      if (listed.length === 0) { continue; }
+      parts.push(combo.name + ' + ' + listed);
     }
-    return out;
+    var uid = (hit && hit.authorUid) ? hit.authorUid : '';
+    if (uid.length > 0) { parts.push('屏蔽作者 ' + authorName(uid)); }
+    return parts.join(' · ');
   }
 
   /**
@@ -378,7 +389,15 @@ export const ENGINE_SCRIPT: string = `
   function applyCard(card) {
     if (!configReady || !card || !card.getAttribute) { return; }
     var read = readCard(card);
-    var input = { texts: read.texts, uid: read.uid, repostUid: read.repostUid };
+    // 两格文本：texts 四段给全局关键词（正文 / 转发正文 / 话题 / @，§2.3），
+    // comboTexts 只给组合词（正文与转发原文两段，§2.12.3 / F14）。组合不吃话题与 @，
+    // 全局词吃——两个维度各用各的面，不拿同一格凑。
+    var input = {
+      texts: read.texts,
+      comboTexts: read.body.concat(read.repost),
+      uid: read.uid,
+      repostUid: read.repostUid
+    };
     // 读空不翻回（设计 §2.3 第 16 条 / D55）：一次什么也没读到的读数不落任何 DOM 动作——隐藏的仍隐藏，
     // 等站点把内容填回来再判。judge 回 null 有两条来路（读到了不命中 / 什么也没读到），这道闸门把后者
     // 挡在外面；纠正口是 rescan() 的全量重判。
@@ -400,26 +419,36 @@ export const ENGINE_SCRIPT: string = `
     }
     if (shk) { shk.hide(card, key, rowH, wasHidden); }   // 镜像调用：隐藏（设计 §2.3 第 17 条）
     noteHit(hit);
-    hideCard(card, whyTextOf(hit, card));
+    hideCard(card, whyTextOf(hit));
   }
 
   // ---------- 观察器（设计 §2.3 第 5 / 7 条） ----------
 
-  // matched 事件（设计 §2.2）：载荷只带 reason 与 count；按「一轮扫描」计数，不逐卡报。
-  var passHits = { keyword: 0, author: 0 };
+  // matched 事件（设计 §2.2 / §2.12.3）：载荷只带 reason 与 count；按「一轮扫描」计数，不逐卡报。
+  // 三个 reason（keyword / combo / author）各一行；一卡命中多支时按 reason 的优先级只记一支。
+  var passHits = { keyword: 0, author: 0, combo: 0 };
 
   function noteHit(hit) {
-    if (hit && hit.reason === 'author') { passHits.author++; } else { passHits.keyword++; }
+    if (hit && hit.reason === 'author') {
+      passHits.author++;
+    } else if (hit && hit.reason === 'combo') {
+      passHits.combo++;
+    } else {
+      passHits.keyword++;
+    }
   }
 
   function reportPass() {
     if (passHits.keyword > 0) {
       reportEvent('matched', '{"reason":"keyword","count":' + passHits.keyword + '}');
     }
+    if (passHits.combo > 0) {
+      reportEvent('matched', '{"reason":"combo","count":' + passHits.combo + '}');
+    }
     if (passHits.author > 0) {
       reportEvent('matched', '{"reason":"author","count":' + passHits.author + '}');
     }
-    passHits = { keyword: 0, author: 0 };
+    passHits = { keyword: 0, author: 0, combo: 0 };
   }
 
   // ---------- 计数读数（设计 §2.3 第 14 条，V1 的判定读数）：只读不判定，复用 readCard / cardKeyOf ----------
@@ -658,17 +687,41 @@ export const ENGINE_SCRIPT: string = `
   // ---------- 三处推送入口（设计 §2.2 / §2.3 第 10 / 11 条） ----------
 
   /**
-   * 载荷「不合法」的判据（设计 §2.3 第 12 条）：四样缺任一样即拒——filterEnabled 是布尔、
-   * keywords / authorUids 是数组、colorMode 是字符串。这四样就是 configJson() 的载荷形状。
-   *
-   * 为什么不给缺项补默认值：补默认值等于替原生猜它想说什么。空对象尤其不能当「清空全部规则」——
-   * 清空发的是四样齐全、两条规则表为空的载荷；把空对象收成空规则，「规则已清空」就成了一次没有
-   * 发生过的动作，而真正的原因（推送没带载荷）被这次静默吞掉。
+   * 载荷「不合法」的判据（设计 §2.3 第 12 条 / §2.12.2）：五样缺任一样即拒——filterEnabled 是布尔、
+   * keywords / authors / combos 是数组、colorMode 是字符串。这五样就是 configJson() 的载荷形状；
+   * authors 每项还要 uid / name 都是字符串（D79）。
+   * combos 还要逐项验形状（uid / name 是字符串、keywords 是字符串数组）：空对象尤其不能当「清空全部规则」——
+   * 清空发的是五样齐全、三张规则表为空的载荷；把空对象收成空规则，「规则已清空」就成了一次没有发生过的动作。
    */
+  function validCombos(list) {
+    for (var i = 0; i < list.length; i++) {
+      var combo = list[i];
+      if (!combo || typeof combo.uid !== 'string' || typeof combo.name !== 'string'
+        || !Array.isArray(combo.keywords)) {
+        return false;
+      }
+      for (var k = 0; k < combo.keywords.length; k++) {
+        if (typeof combo.keywords[k] !== 'string') { return false; }
+      }
+    }
+    return true;
+  }
+
+  function validAuthors(list) {
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      if (!a || typeof a.uid !== 'string' || typeof a.name !== 'string') { return false; }
+    }
+    return true;
+  }
+
   function validConfig(p) {
     return typeof p.filterEnabled === 'boolean'
       && Array.isArray(p.keywords)
-      && Array.isArray(p.authorUids)
+      && Array.isArray(p.authors)
+      && validAuthors(p.authors)
+      && Array.isArray(p.combos)
+      && validCombos(p.combos)
       && typeof p.colorMode === 'string';
   }
 
@@ -713,7 +766,8 @@ export const ENGINE_SCRIPT: string = `
     cfg = {
       filterEnabled: parsed.filterEnabled,
       keywords: parsed.keywords,
-      authorUids: parsed.authorUids
+      authors: parsed.authors,
+      combos: parsed.combos
     };
     configReady = true;
     return 'ok';

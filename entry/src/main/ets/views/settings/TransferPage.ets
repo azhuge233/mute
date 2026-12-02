@@ -54,7 +54,8 @@ export struct TransferPage {
     const payload: ExportPayload = {
       settings: this.store.exportSettings(),
       keywords: this.store.exportRules(),
-      authors: this.store.exportAuthors()
+      authors: this.store.exportAuthors(),
+      combos: this.store.exportCombos()
     };
     const result = await transfer.exportRules(payload);
     if (result.outcome === TransferOutcome.OK) {
@@ -87,7 +88,7 @@ export struct TransferPage {
   }
 
   /**
-   * 两张规则表一次写盘的结果照到界面：动过盘就重推配置（不管成没成——盘上变了而页面不推，
+   * 三张规则表一次写盘的结果照到界面：动过盘就重推配置（不管成没成——盘上变了而页面不推，
    * 隐藏结果会停在旧规则上），没全写成时按「部分 / 全失败」分开提示。返回是否全部写成。
    */
   private reportWrite(ok: boolean, touched: boolean, partial: Resource): boolean {
@@ -117,20 +118,20 @@ export struct TransferPage {
       return;
     }
     if (merge) {
-      const write: MergeWrite = this.store.mergeRules(result.keywords, result.authors);
+      const write: MergeWrite = this.store.mergeRules(result.keywords, result.authors, result.combos);
       if (!this.reportWrite(write.ok, write.touched, $r('app.string.toast_import_partial'))) {
         return;
       }
       showToast(this.getUIContext(), $r('app.string.toast_imported', write.added));
       return;
     }
-    // 覆盖只换两张规则表，不动设置与账号（设计 §2.7.6）
-    const write: RulesWrite = this.store.replaceRules(result.keywords, result.authors);
+    // 覆盖只换三张规则表，不动设置与账号（设计 §2.7.6 / §2.12.7）
+    const write: RulesWrite = this.store.replaceRules(result.keywords, result.authors, result.combos);
     if (!this.reportWrite(write.ok, write.touched, $r('app.string.toast_import_partial'))) {
       return;
     }
     showToast(this.getUIContext(),
-      $r('app.string.toast_imported', result.keywords.length + result.authors.length));
+      $r('app.string.toast_imported', result.keywords.length + result.authors.length + result.combos.length));
   }
 
   /** 清空全部：先弹确认层，确认后才真的清（需求 F6 / A37）。 */
@@ -139,7 +140,7 @@ export struct TransferPage {
   }
 
   /**
-   * 确认之后的动作：两张表一次写盘，结果照到界面——动过盘就重推配置，没全写成时提示部分失败。
+   * 确认之后的动作：三张表一次写盘，结果照到界面——动过盘就重推配置，没全写成时提示部分失败。
    * 清空成功不另弹提示（表变空本身就是结果）。
    */
   private clearAll(): void {

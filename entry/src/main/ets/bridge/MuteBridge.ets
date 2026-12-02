@@ -236,7 +236,7 @@ export class MuteBridge {
   // ---- 原生 → 页面（设计 §2.2）----
 
   /**
-   * 推规则：开关、关键词表、作者表、主题。`configJson` 由 `store/MuteStore.ets` 的 `configJson()` 给出。
+   * 推规则：开关、关键词表、作者表、组合表、主题。`configJson` 由 `store/MuteStore.ets` 的 `configJson()` 给出。
    * 三条推送里只有它带回执：页面接下回 `'ok'`、判为不合法回 `'rejected'`（设计 §2.3 第 12 条）。
    */
   applyConfig(configJson: string): void {

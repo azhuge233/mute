@@ -206,7 +206,7 @@
     },
     {
       "name": "settings_clear_confirm_msg",
-      "value": "关键词与作者规则会全部删除，账号与设置不受影响，删除后无法恢复。"
+      "value": "关键词、作者与组合屏蔽规则会全部删除，账号与设置不受影响，删除后无法恢复。"
     },
     {
       "name": "settings_group_about",
@@ -459,6 +459,114 @@
     {
       "name": "settings_about_author",
       "value": "azhuge233"
+    },
+    {
+      "name": "settings_combos",
+      "value": "组合屏蔽"
+    },
+    {
+      "name": "settings_entry_combos_count",
+      "value": "%d 条"
+    },
+    {
+      "name": "settings_combo_keywords",
+      "value": "关键字"
+    },
+    {
+      "name": "settings_help",
+      "value": "帮助"
+    },
+    {
+      "name": "help_keywords",
+      "value": "关键词：正文、话题、@ 里出现该词就隐藏，拉丁字母不分大小写。"
+    },
+    {
+      "name": "help_keywords_example",
+      "value": "例：加了「抽奖」，正文里出现「抽奖详情」的卡片会被隐藏（话题、@ 里的同样算）；「ASMR」与「asmr」视为同一个词。"
+    },
+    {
+      "name": "help_authors",
+      "value": "作者：发帖人或被转发原帖作者是该 uid 就隐藏。"
+    },
+    {
+      "name": "help_authors_example",
+      "value": "例：屏蔽 uid 1234567 后，ta 发的微博、以及别人转发 ta 原帖的微博都会隐藏；别的作者正常显示。"
+    },
+    {
+      "name": "help_combos",
+      "value": "组合屏蔽：只有该作者的正文里出现该组任一词才隐藏，作者单独出现、词在别人那里出现都不隐藏。"
+    },
+    {
+      "name": "help_combos_example",
+      "value": "例：给作者 A 加词「广告」后，只有 A 的正文里出现「广告」才隐藏；B 写「广告」照常显示，A 写不含「广告」的内容也照常显示。同一作者可以有多个词，命中任意一个就隐藏；作者层总开关关掉后，下面的词全部不生效。"
+    },
+    {
+      "name": "help_add",
+      "value": "添加：长按卡片或选中文字可加规则，「添加组合规则」在卡片长按时需要输入关键字。"
+    },
+    {
+      "name": "combo_empty",
+      "value": "暂无组合规则，长按卡片或选中文字添加"
+    },
+    {
+      "name": "combo_keywords_empty",
+      "value": "暂无关键字"
+    },
+    {
+      "name": "combo_delete_confirm",
+      "value": "删除组合规则"
+    },
+    {
+      "name": "combo_delete_confirm_msg",
+      "value": "%s（%s）· 同时删除 %d 个关键字"
+    },
+    {
+      "name": "combo_keyword_delete_confirm",
+      "value": "删除关键字"
+    },
+    {
+      "name": "combo_keyword_delete_confirm_msg",
+      "value": "%s"
+    },
+    {
+      "name": "combo_add_title",
+      "value": "添加组合规则"
+    },
+    {
+      "name": "combo_keyword_hint",
+      "value": "输入关键字"
+    },
+    {
+      "name": "combo_keyword_empty",
+      "value": "关键字不能为空"
+    },
+    {
+      "name": "combo_keyword_dup",
+      "value": "该关键字已存在"
+    },
+    {
+      "name": "combo_keyword_too_long",
+      "value": "关键字最长 30 字"
+    },
+    {
+      "name": "combo_keyword_edit_title",
+      "value": "编辑关键字"
+    },
+    {
+      "name": "author_rename_title",
+      "value": "修改作者名"
+    },
+    {
+      "name": "author_rename_hint",
+      "value": "显示名，留空则显示 uid"
+    },
+    {
+      "name": "menu_add_combo",
+      "value": "添加组合规则"
+    },
+    {
+      "name": "combo_author_no_uid",
+      "value": "未读到作者，无法添加组合规则"
     },
     {
       "name": "title_refresh",

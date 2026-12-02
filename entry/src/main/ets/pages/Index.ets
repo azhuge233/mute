@@ -392,10 +392,14 @@ struct MuteNavigation {
     };
   }
 
-  /** 路由表：逐页的 builder 在 `views/settings/SettingsRoutes.ets`，这里只把状态递进去。 */
+  /**
+   * 路由表：逐页的 builder 在 `views/settings/SettingsRoutes.ets`，这里只把状态递进去。
+   * `param` 是 `NavPathStack.pushPathByName` 带过来的路由参数（设计 §2.7.1 / §2.12.4），
+   * 宿主不读它、原样转交；目前只有组合关键字页用它（`ComboKeywordsParam`）。
+   */
   @Builder
-  destinationBuilder(name: string) {
-    settingsDestination(name, this.settingsEnv());
+  destinationBuilder(name: string, param: Object) {
+    settingsDestination(name, this.settingsEnv(), param);
   }
 
   /** 半屏账号弹层的内容（设计 §2.7.4）：与账号页同一个列表组件，两个挂载点一份实现。

@@ -14,6 +14,7 @@ const PREF_STORE: string = 'mute';
 const KEY_SETTINGS: string = 'mute.settings';
 const KEY_KEYWORDS: string = 'mute.keywords';
 const KEY_AUTHORS: string = 'mute.authors';
+const KEY_COMBOS: string = 'mute.combos';
 
 /** 三模式的取值（设计 §2.6）；存进 `mute.settings` 的 `colorMode` 就是这三个串。 */
 export const COLOR_MODE_AUTO: string = 'auto';
@@ -53,6 +54,24 @@ export interface AuthorRule {
   createdAt: number;
 }
 
+/** 组合规则下的一个词（设计 §2.12.1）：`text` 是规范化之后的文本。 */
+export interface ComboKeyword {
+  text: string;
+  enabled: boolean;
+}
+
+/**
+ * `mute.combos` 的一条（设计 §2.12.1）：一个作者一条，词挂在作者下；`nickname` 是添加时保存的昵称
+ * （读不到时存 uid，手动改名才改）；`enabled` 是作者层开关，关掉后该组整条不生效。
+ */
+export interface ComboRule {
+  uid: string;
+  nickname: string;
+  enabled: boolean;
+  keywords: ComboKeyword[];
+  createdAt: number;
+}
+
 /** `parseAuthorInput` 的结果：`ok` 为假时 `uid` 是空串，调用方按错误类提示。 */
 export interface AuthorParseResult {
   ok: boolean;
@@ -79,6 +98,18 @@ interface RawAuthor {
   uid?: string;
   nickname?: string;
   enabled?: boolean;
+  createdAt?: number;
+}
+
+interface RawComboKeyword {
+  text?: string;
+  enabled?: boolean;
+}
+interface RawCombo {
+  uid?: string;
+  nickname?: string;
+  enabled?: boolean;
+  keywords?: Object[];
   createdAt?: number;
 }
 
@@ -305,8 +336,81 @@ function parseAuthors(raw: string): AuthorRule[] {
   return out;
 }
 
+/** 同一作者内按文本判重（设计 §2.12.1）：两个列表各用一次。 */
+function hasComboUid(list: ComboRule[], uid: string): boolean {
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].uid === uid) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasComboWord(words: ComboKeyword[], text: string): boolean {
+  for (let i = 0; i < words.length; i++) {
+    if (words[i].text === text) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * 规则与设置的盘上读写（设计 §2.4 / §2.7）：只碰 preferences 的三个键。
+ * `mute.combos` 的逐条校验（设计 §2.12.1）：一条数据坏掉不清空整张表。uid 只认数字段，不合法整条丢弃；
+ * 同一个 uid 只留第一条（「一个作者一条」是这张表的形状）；词文本规范化后为空或重复的条目丢弃；
+ * `enabled` 缺失按 `true`（与另两张表的读盘口径一致）。
+ */
+function parseCombos(raw: string): ComboRule[] {
+  const out: ComboRule[] = [];
+  if (raw.length === 0) {
+    return out;
+  }
+  let parsed: Object[] = [];
+  try {
+    parsed = JSON.parse(raw) as Object[];
+  } catch (error) {
+    hilog.error(DOMAIN, TAG, 'combos parse failed');
+    return out;
+  }
+  if (!Array.isArray(parsed)) {
+    return out;
+  }
+  for (let i = 0; i < parsed.length; i++) {
+    const item: RawCombo | undefined = parsed[i] as RawCombo | undefined;
+    if (item === undefined || item === null) {
+      continue;
+    }
+    const uid: string = typeof item.uid === 'string' ? item.uid.trim() : '';
+    if (!isDigits(uid) || hasComboUid(out, uid)) {
+      continue;
+    }
+    const words: ComboKeyword[] = [];
+    const rawWords: Object[] = Array.isArray(item.keywords) ? item.keywords as Object[] : [];
+    for (let k = 0; k < rawWords.length; k++) {
+      const rawWord: RawComboKeyword | undefined = rawWords[k] as RawComboKeyword | undefined;
+      if (rawWord === undefined || rawWord === null) {
+        continue;
+      }
+      const text: string = typeof rawWord.text === 'string' ? normalizeKeyword(rawWord.text) : '';
+      if (text.length === 0 || hasComboWord(words, text)) {
+        continue;
+      }
+      words.push({ text: text, enabled: typeof rawWord.enabled === 'boolean' ? rawWord.enabled : true });
+    }
+    out.push({
+      uid: uid,
+      nickname: typeof item.nickname === 'string' ? item.nickname : '',
+      enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+      keywords: words,
+      createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0
+    });
+  }
+  out.sort((a: ComboRule, b: ComboRule) => a.createdAt - b.createdAt);
+  return out;
+}
+
+/**
+ * 规则与设置的盘上读写（设计 §2.4 / §2.7 / §2.12.1）：只碰 preferences 的四个键。
  *
  * 规范化、判重、作者输入解析是纯函数，放在本文件顶上；内存副本与「先落盘再改内存」的顺序
  * 在 `store/MuteStore.ets`。拆两个文件是为了守住设计 §5.3 的单文件 ≤500 行判据，不是新的一层。
@@ -381,6 +485,10 @@ export class RuleData {
     return parseAuthors(this.read(KEY_AUTHORS, '[]'));
   }
 
+  loadCombos(): ComboRule[] {
+    return parseCombos(this.read(KEY_COMBOS, '[]'));
+  }
+
   saveSettings(settings: MuteSettings): boolean {
     return this.write(KEY_SETTINGS, JSON.stringify(settings));
   }
@@ -391,5 +499,9 @@ export class RuleData {
 
   saveAuthors(list: AuthorRule[]): boolean {
     return this.write(KEY_AUTHORS, JSON.stringify(list));
+  }
+
+  saveCombos(list: ComboRule[]): boolean {
+    return this.write(KEY_COMBOS, JSON.stringify(list));
   }
 }

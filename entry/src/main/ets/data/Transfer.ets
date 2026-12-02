@@ -3,7 +3,7 @@ import { util } from '@kit.ArkTS';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { AuthorRule, KeywordRule, normalizeKeyword } from './RuleData';
+import { AuthorRule, ComboKeyword, ComboRule, KeywordRule, normalizeKeyword } from './RuleData';
 
 const DOMAIN: number = 0x0001;
 const TAG: string = 'WeiboHN';
@@ -31,11 +31,12 @@ export interface ExportSettings {
   forceWebDark: boolean;
 }
 
-/** 导出文件的内容（设计 §2.4）：只含 `settings` + `keywords` + `authors`，不含账号与 cookie。 */
+/** 导出文件的内容（设计 §2.4 / §2.12.7）：只含 `settings` + `keywords` + `authors` + `combos`，不含账号与 cookie。 */
 export interface ExportPayload {
   settings: ExportSettings;
   keywords: KeywordRule[];
   authors: AuthorRule[];
+  combos: ComboRule[];
 }
 
 export interface ExportResult {
@@ -46,6 +47,7 @@ export interface ImportResult {
   outcome: TransferOutcome;
   keywords: KeywordRule[];
   authors: AuthorRule[];
+  combos: ComboRule[];
 }
 
 /** 盘上文件的形状：解析时按可选字段收，再逐条校验。 */
@@ -63,9 +65,23 @@ interface RawAuthor {
   createdAt?: number;
 }
 
+interface RawComboKeyword {
+  text?: string;
+  enabled?: boolean;
+}
+
+interface RawCombo {
+  uid?: string;
+  nickname?: string;
+  enabled?: boolean;
+  keywords?: Object[];
+  createdAt?: number;
+}
+
 interface RawFile {
   keywords?: Object[];
   authors?: Object[];
+  combos?: Object[];
 }
 
 function isDigits(s: string): boolean {
@@ -82,7 +98,7 @@ function isDigits(s: string): boolean {
 }
 
 function emptyImport(outcome: TransferOutcome): ImportResult {
-  return { outcome: outcome, keywords: [], authors: [] };
+  return { outcome: outcome, keywords: [], authors: [], combos: [] };
 }
 
 /**
@@ -186,8 +202,9 @@ export class Transfer {
   }
 
   /**
-   * 校验导入内容：两个数组都必须在（导出文件本就都带），任何一条不合法就整份拒绝。
-   * 不静默丢弃坏条目——那会把「导入成功」记在一份被删过内容的文件上。
+   * 校验导入内容：`keywords` 与 `authors` 两个数组都必须在（导出文件本就都带），任何一条不合法就整份拒绝。
+   * 组合表按设计 §2.12.7 分两档：`combos` 缺省按空表收（老文件），存在但形状不合法 → 整份拒绝；
+   * 同一文件内重复 uid 合并成一条、词表并集去重。不静默丢弃坏条目——那会把「导入成功」记在一份被删过内容的文件上。
    */
   private parse(text: string): ImportResult {
     let raw: RawFile | undefined = undefined;
@@ -237,6 +254,78 @@ export class Transfer {
         createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0
       });
     }
-    return { outcome: TransferOutcome.OK, keywords: keywords, authors: authors };
+    const combos: ComboRule[] = [];
+    const rawCombos: Object[] | undefined = raw.combos;
+    if (rawCombos !== undefined) {
+      if (!Array.isArray(rawCombos)) {
+        return emptyImport(TransferOutcome.FAILED);
+      }
+      for (let i = 0; i < rawCombos.length; i++) {
+        const item: RawCombo | undefined = rawCombos[i] as RawCombo | undefined;
+        if (item === undefined || item === null || typeof item.uid !== 'string' || !isDigits(item.uid.trim())) {
+          return emptyImport(TransferOutcome.FAILED);
+        }
+        const rawWords: Object[] | undefined = item.keywords;
+        if (rawWords === undefined || !Array.isArray(rawWords)) {
+          return emptyImport(TransferOutcome.FAILED);
+        }
+        const words: ComboKeyword[] = [];
+        for (let k = 0; k < rawWords.length; k++) {
+          const rawWord: RawComboKeyword | undefined = rawWords[k] as RawComboKeyword | undefined;
+          if (rawWord === undefined || rawWord === null || typeof rawWord.text !== 'string') {
+            return emptyImport(TransferOutcome.FAILED);
+          }
+          const normalized: string = normalizeKeyword(rawWord.text);
+          if (normalized.length === 0) {
+            return emptyImport(TransferOutcome.FAILED);
+          }
+          let dup: boolean = false;
+          for (let m = 0; m < words.length; m++) {
+            if (words[m].text === normalized) {
+              dup = true;
+            }
+          }
+          if (!dup) {
+            words.push({ text: normalized, enabled: typeof rawWord.enabled === 'boolean' ? rawWord.enabled : true });
+          }
+        }
+        const uid: string = item.uid.trim();
+        let index: number = -1;
+        for (let m = 0; m < combos.length; m++) {
+          if (combos[m].uid === uid) {
+            index = m;
+          }
+        }
+        if (index < 0) {
+          combos.push({
+            uid: uid,
+            nickname: typeof item.nickname === 'string' ? item.nickname : '',
+            enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+            keywords: words,
+            createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0
+          });
+        } else {
+          // 同文件内重复 uid 合并成一条（设计 §2.12.7）：词表并集去重，昵称取第一个非空值
+          const rule: ComboRule = combos[index];
+          const merged: ComboKeyword[] = rule.keywords.slice();
+          for (let w = 0; w < words.length; w++) {
+            let dup: boolean = false;
+            for (let m = 0; m < merged.length; m++) {
+              if (merged[m].text === words[w].text) {
+                dup = true;
+              }
+            }
+            if (!dup) {
+              merged.push(words[w]);
+            }
+          }
+          const nickname: string = rule.nickname.length > 0 ? rule.nickname
+            : (typeof item.nickname === 'string' ? item.nickname : '');
+          combos[index] = { uid: uid, nickname: nickname, enabled: rule.enabled, keywords: merged,
+            createdAt: rule.createdAt };
+        }
+      }
+    }
+    return { outcome: TransferOutcome.OK, keywords: keywords, authors: authors, combos: combos };
   }
 }
