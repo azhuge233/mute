@@ -1,5 +1,5 @@
-import { MuteStore, RuleChange } from '../../store/MuteStore';
-import { ComboKeyword, ComboRule } from '../../data/RuleData';
+import { ComboAddOutcome, MuteStore, RuleChange } from '../../store/MuteStore';
+import { ComboKeyword, ComboRule, normalizeKeyword } from '../../data/RuleData';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { matchKeyword, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
@@ -11,6 +11,8 @@ const GAP: number = 8;
 const PADDING_V: number = 8;
 const INPUT_HEIGHT: number = 40;
 const HEADER_GAP: number = 6;
+/** 词长上限：与 §2.12.5 的 `KEYWORD_MAX_LENGTH`（`views/LongPressActions.ets` 里为 30）同值。 */
+const WORD_MAX: number = 30;
 
 function wordMessage(change: RuleChange): Resource | undefined {
   if (change === RuleChange.EMPTY) {
@@ -31,11 +33,11 @@ function wordMessage(change: RuleChange): Resource | undefined {
 /**
  * 某个作者的关键字列表（需求 F14 / A52，设计 §2.7.1 / §2.12.4，路由 `settings/combo/keywords`）：
  * 表头写作者名与 uid；每行词 + 独立开关（作者层关掉时置灰、不可操作）；左滑两个圆（编辑改词 / 删除走确认）；
- * 空表居中提示。
+ * 空表居中提示；表头下方是与关键词页同形的加词块（输入框 + 按钮，落在同一个 `addComboKeyword`）。
  *
- * 本页不摆加词输入框：添加只走两条长按入口（设计 §2.12.5）——加词需要「选中的正文」或「卡片作者」，
- * 这两样在本页都不存在，摆一个输入框就多出一条只有这里能走的加词路径。
- * 路由参数按 `ComboKeywordsParam` 取 uid；规则被别处删掉时按空表显示，不编作者名。
+ * 加词路径共三条：两条长按入口（设计 §2.12.5）与本页的页内加词块——前者要「选中的正文」或「卡片作者」，
+ * 后者给「首次由长按建出规则之后继续追加」这条场景。
+ * 路由参数按 `ComboKeywordsParam` 取 uid；规则被别处删掉时按空表显示，不编作者名——此时加词块拒绝而不再建条。
  */
 @ComponentV2
 export struct ComboKeywordsPage {
@@ -52,6 +54,8 @@ export struct ComboKeywordsPage {
   /** 删除确认层的开关与待删条目（设计 §8「删除确认」）。 */
   @Local confirmShown: boolean = false;
   @Local confirmWord: string = '';
+  /** 手动加词输入框的值（用户 2026-12-03：与关键词页同形的添加块）。 */
+  @Local input: string = '';
   private scroller: ListScroller = new ListScroller();
 
   private combo(): ComboRule | undefined {
@@ -69,6 +73,30 @@ export struct ComboKeywordsPage {
    */
   aboutToAppear(): void {
     this.search.close();
+  }
+
+  /**
+   * 手动追加一个关键字：与两条长按入口落到同一个 `addComboKeyword`，判重与规范化都在它里面。
+   * 规则已被别处删掉时（本页只是空表）不再新建——页内加词的语义是「往这个作者追加」，不是复活一条已删的规则。
+   */
+  private addWord(): void {
+    const rule: ComboRule | undefined = this.combo();
+    if (rule === undefined) {
+      showToast(this.getUIContext(), $r('app.string.toast_rule_missing'));
+      return;
+    }
+    if (normalizeKeyword(this.input).length > WORD_MAX) {
+      showToast(this.getUIContext(), $r('app.string.combo_keyword_too_long'));
+      return;
+    }
+    const outcome: ComboAddOutcome = this.store.addComboKeyword(this.uid, rule.nickname, this.input);
+    const message: Resource | undefined = wordMessage(outcome.change);
+    if (message !== undefined) {
+      showToast(this.getUIContext(), message);
+      return;
+    }
+    this.input = '';
+    this.onChanged();
   }
 
   /** 当前可见的词：未搜索时全表，搜索时按关键字过滤（组合关键字页只按词匹配，不按作者名）。 */
@@ -288,6 +316,35 @@ export struct ComboKeywordsPage {
   }
 
   @Builder
+  addBlock() {
+    Column({ space: GAP }) {
+      Text($r('app.string.combo_keyword_add_title'))
+        .fontSize(FONT_HINT)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+      Row({ space: GAP }) {
+        TextInput({ text: this.input, placeholder: $r('app.string.combo_keyword_input_placeholder') })
+          .height(INPUT_HEIGHT)
+          .layoutWeight(1)
+          .fontSize(FONT_BODY)
+          .maxLength(WORD_MAX)
+          .onChange((value: string) => {
+            this.input = value;
+          })
+        Button($r('app.string.combo_keyword_add_title'))
+          .height(INPUT_HEIGHT)
+          .fontSize(FONT_BODY)
+          .onClick(() => {
+            this.addWord();
+          })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding({ bottom: HEADER_GAP })
+  }
+
+  @Builder
   searchEmptyOverlay() {
     Column() {
       Text($r('app.string.search_combo_keyword_empty'))
@@ -312,7 +369,11 @@ export struct ComboKeywordsPage {
           }
         } else {
           ListItem() {
-            this.headerBlock()
+            Column({ space: GAP }) {
+              this.headerBlock()
+              this.addBlock()
+            }
+            .width('100%')
           }
         }
         if (this.visibleWords().length > 0) {

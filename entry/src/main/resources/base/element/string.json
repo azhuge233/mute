@@ -537,6 +537,14 @@
       "value": "输入关键字"
     },
     {
+      "name": "combo_keyword_add_title",
+      "value": "添加关键字"
+    },
+    {
+      "name": "combo_keyword_input_placeholder",
+      "value": "输入要屏蔽的关键字"
+    },
+    {
       "name": "combo_keyword_empty",
       "value": "关键字不能为空"
     },
