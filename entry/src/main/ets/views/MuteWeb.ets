@@ -241,8 +241,8 @@ export struct MuteWeb {
    * 菜单会缺这两项（用户 2026-11-16 报的现象）。点不点由点击那一刻的事实决定——`onMenuItemClick` 现读选区格，
    * 取不到就给一句提示，不静默返回。
    *
-   * 「添加组合规则」按设计 §2.12.5 相反：uid 为空时**不出该项**——组合项要能归属到一位作者，
-   * 而屏蔽作者本身在无 uid 时仍可点（给提示），两者不是同一个动作。点它时 uid 再读一次（见 addSelectedCombo）。
+   * 「添加组合规则」与另两项同形常驻（设计 §2.12.5）：uid 为空时也出项，点了由 addSelectedCombo 给提示、不落表——
+   * 首次进入时选区格还没收到 uid，按 uid 收项会让这一项在冷启动后消失。
    *
    * 「输入框内不拦截」（需求 F5）改判 `pressInEditable()`：那是手指落下时就同步推过来的，不受选区推送的
    * 时序影响；为真时原样返回系统菜单——既不追加三项，也不做白名单过滤。
@@ -334,7 +334,7 @@ export struct MuteWeb {
    * A 路径的「添加组合规则」（设计 §2.12.5）：uid 取选区格（选区锚点所在卡片的作者），词取选中原文。
    * 与 B 路径共用 `LongPressActions.addCombo`：读昵称 → 落表 → 撤销条。
    * 超长（> 30 字）不直接加：复用长按菜单的编辑框预填，保存时再落表。
-   * uid 在 onCreateMenu 已经判过一次；这里再读是防御点击那一刻选区格已被清空的情形。
+   * uid 只在点击时判：`onCreateMenu` 三项常驻、不收项，所以首次进入时选区格还没收到 uid 也不会让这一项消失。
    */
   private addSelectedCombo(ui: UIContext): void {
     const uid: string = this.bridge.selectionUid();
@@ -399,7 +399,7 @@ export struct MuteWeb {
         methodList: ['ready', 'reportEvent', 'onLongPress'],
         controller: this.controller
       })
-      // 文本长按的出口（设计 §2.8 A 路径 / D36）：往系统选词工具条里追加两项，不自绘
+      // 文本长按的出口（设计 §2.8 A 路径 / D36）：往系统选词工具条里追加三项，不自绘
       .editMenuOptions(this.editMenu())
       // 触点通道（设计 §2.8 / D29）：每次触摸都把最新触点交上去，长按菜单拿它当锚点。
       // 手指抬起时 `touches` 为空，保留上一次的值——锚点是「按下时那一处」，不是抬起处。

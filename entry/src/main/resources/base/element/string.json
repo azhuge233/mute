@@ -566,7 +566,7 @@
     },
     {
       "name": "combo_author_no_uid",
-      "value": "未读到作者，无法添加组合规则"
+      "value": "读不到作者 uid，无法添加组合规则"
     },
     {
       "name": "title_refresh",
