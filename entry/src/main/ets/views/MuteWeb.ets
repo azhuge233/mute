@@ -269,9 +269,9 @@ export struct MuteWeb {
         }
         items.push({ content: $r('app.string.settings_keywords_add'), id: MENU_ID_KEYWORD });
         items.push({ content: $r('app.string.author_add_title'), id: MENU_ID_AUTHOR });
-        if (this.bridge.selectionUid().length > 0) {
-          items.push({ content: $r('app.string.menu_add_combo'), id: MENU_ID_COMBO });
-        }
+        // 三项同形常驻：首次进入时选区格可能还没收到 uid，第三项不能因此消失；
+        // uid 空的情形由 onMenuItemClick 的 combo_author_no_uid 提示兜底（与另两项一致）。
+        items.push({ content: $r('app.string.menu_add_combo'), id: MENU_ID_COMBO });
         return items;
       },
       onMenuItemClick: (menuItem: TextMenuItem, range: TextRange): boolean => {
