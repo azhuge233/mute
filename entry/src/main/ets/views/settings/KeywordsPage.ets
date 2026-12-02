@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { showToast } from '../Toast';
 import { UndoBar } from '../UndoBar';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
+import { matchKeyword, RuleSearchBar, RuleSearchState } from './RuleSearch';
 
 const GAP: number = 8;
 const PADDING_V: number = 8;
@@ -37,8 +38,8 @@ function keywordMessage(change: RuleChange): Resource | undefined {
  * 关键词子页（需求 F2 / F6，设计 §2.7.1 / §8）：添加框、列表（开关；左滑露出圆形编辑 / 删除按钮）、
  * 添加后 5 秒撤销条。
  *
- * 本页没有搜索（设计 §2.7.1）：规则表通常只有十几条，翻一遍比输入还快；常驻搜索图标、折叠展开、
- * 下滚自动收起这一整套，为一张十几行的表付的代价高于它省下的动作。列表恒显示全表。
+ * 本页有搜索（设计 §2.7.1 修订版，2026-12-02）：标题栏放大镜开合搜索框，按关键词文本过滤；
+ * 未搜索时列表恒显示全表。修订理由：条目上百后翻找的代价超过搜索的维护成本（原判断以「十几条」为前提）。
  *
  * 左滑（A12）：条目用 `ListItem.swipeAction` 的 `end` 侧露出两个圆形按钮（`views/CircleAction.ets`，
  * 编辑绿 / 删除红），点完调 `closeAllSwipeActions()` 收起。列表本体是 `List`：`swipeAction` 只挂在
@@ -49,6 +50,8 @@ function keywordMessage(change: RuleChange): Resource | undefined {
 @ComponentV2
 export struct KeywordsPage {
   @Require @Param store: MuteStore;
+  /** 搜索态（设计 §2.7.1 修订）：放大镜在标题栏、搜索框在本页，两份入口改同一对象。 */
+  @Require @Param search: RuleSearchState;
   /** 规则变了：宿主据此推 `applyConfig` / `rescan`。 */
   @Event onChanged: () => void = () => {
   };
@@ -67,6 +70,30 @@ export struct KeywordsPage {
   private undoText: string = '';
   /** 列表控制器：左滑动作点完要收起已展开的条目，靠它 `closeAllSwipeActions()`（`Scroller` 没有这个方法，用 `ListScroller`）。 */
   private scroller: ListScroller = new ListScroller();
+
+  /**
+   * 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它），不复位就会带着上一页的词进来。
+   * 不放路由层 `onShown`——`HdsNavDestination` 的事件面未验证，页内这一行行为确定。
+   */
+  aboutToAppear(): void {
+    this.search.close();
+  }
+
+  /** 当前可见的条目：未搜索时全表，搜索时按关键词过滤（设计 §2.7.1 修订）。 */
+  private visible(): KeywordRule[] {
+    const key: string = this.search.key();
+    if (!this.search.active || key.length === 0) {
+      return this.store.keywords;
+    }
+    const out: KeywordRule[] = [];
+    for (let i = 0; i < this.store.keywords.length; i++) {
+      const item: KeywordRule = this.store.keywords[i];
+      if (matchKeyword(key, item.text)) {
+        out.push(item);
+      }
+    }
+    return out;
+  }
 
   private closeSwipe(): void {
     try {
@@ -296,18 +323,40 @@ export struct KeywordsPage {
     .hitTestBehavior(HitTestMode.None)
   }
 
+  @Builder
+  searchEmptyOverlay() {
+    Column() {
+      Text($r('app.string.search_keyword_empty'))
+        .fontSize(FONT_BODY)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: PADDING_H, right: PADDING_H })
+    .hitTestBehavior(HitTestMode.None)
+  }
+
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       List({ space: GAP, scroller: this.scroller }) {
-        ListItem() {
-          this.addBlock()
+        if (this.search.active) {
+          ListItem() {
+            RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_keyword_placeholder') })
+          }
+        } else {
+          ListItem() {
+            this.addBlock()
+          }
         }
-        if (this.store.keywords.length > 0) {
+        if (this.visible().length > 0) {
           // 键里带 `enabled` 与 `text`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
           // `store.reload()` 换回旧值时 Toggle 要跟着回退；`text` 管编辑——改一条关键词时 `id` 与
           // `enabled` 都不变，文本不进键，行就停在旧文本，编辑框也会拿旧 `item.text` 预填、
           // 再保存一次把上次编辑静默撤销
-          ForEach(this.store.keywords, (item: KeywordRule) => {
+          ForEach(this.visible(), (item: KeywordRule) => {
             ListItem() {
               this.keywordRow(item)
             }
@@ -334,6 +383,8 @@ export struct KeywordsPage {
 
       if (this.store.keywords.length === 0) {
         this.emptyOverlay()
+      } else if (this.search.active && this.visible().length === 0) {
+        this.searchEmptyOverlay()
       }
 
       if (this.undoVisible) {

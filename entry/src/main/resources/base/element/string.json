@@ -569,6 +569,42 @@
       "value": "读不到作者 uid，无法添加组合规则"
     },
     {
+      "name": "search_action",
+      "value": "搜索"
+    },
+    {
+      "name": "search_keyword_placeholder",
+      "value": "搜索关键词"
+    },
+    {
+      "name": "search_keyword_empty",
+      "value": "没有匹配的关键词"
+    },
+    {
+      "name": "search_author_placeholder",
+      "value": "搜索作者昵称或 uid"
+    },
+    {
+      "name": "search_author_empty",
+      "value": "没有匹配的作者"
+    },
+    {
+      "name": "search_combo_placeholder",
+      "value": "搜索作者昵称或 uid"
+    },
+    {
+      "name": "search_combo_empty",
+      "value": "没有匹配的组合规则"
+    },
+    {
+      "name": "search_combo_keyword_placeholder",
+      "value": "搜索关键字"
+    },
+    {
+      "name": "search_combo_keyword_empty",
+      "value": "没有匹配的关键字"
+    },
+    {
       "name": "title_refresh",
       "value": "刷新"
     }

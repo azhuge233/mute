@@ -11,6 +11,7 @@ import { AccountActions, AccountHooks, activeAccount } from '../account/AccountA
 import { WebLoadGuard } from '../views/WebLoadGuard';
 import { muteTitleBar } from '../views/NavTitleBar';
 import { ROUTE_SETTINGS, SettingsEnv, settingsDestination } from '../views/settings/SettingsRoutes';
+import { RuleSearchState } from '../views/settings/RuleSearch';
 import { showToast } from '../views/Toast';
 import { MuteStore } from '../store/MuteStore';
 import { RuleData } from '../data/RuleData';
@@ -66,6 +67,11 @@ struct MuteNavigation {
    * 经 `SettingsEnv` 递进去——存储页清完缓存后主设置页那个值要跟着变，而设置页从子页返回时不重建。
    */
   private cacheView: CacheView = new CacheView();
+  /** 四个规则列表页的搜索态（设计 §2.7.1 修订）：放大镜在标题栏、搜索框在页面，两份入口改同一对象。 */
+  private searchKeywords: RuleSearchState = new RuleSearchState();
+  private searchAuthors: RuleSearchState = new RuleSearchState();
+  private searchCombo: RuleSearchState = new RuleSearchState();
+  private searchComboKeywords: RuleSearchState = new RuleSearchState();
   /** 侧键滑动的订阅器（设计 §2.7.8）：控制器取提供者（重建后会换），高度由 `MuteWeb` 报进来。 */
   private sideKey: SideKeyScroll = new SideKeyScroll(() => this.controller, () => this.viewportHeight);
   /** `Web` 可视高度（vp）：侧键步长 = 它 × 60%；0 表示还没量到（首次滑动丢弃，不猜默认值）。 */
@@ -388,7 +394,11 @@ struct MuteNavigation {
         this.accountActions().startLoginFlow(LoginMode.RELOGIN);
       },
       avatarOf: (id: string) => this.avatarOf(id),
-      sideKeyState: this.sideKey.state
+      sideKeyState: this.sideKey.state,
+      searchKeywords: this.searchKeywords,
+      searchAuthors: this.searchAuthors,
+      searchCombo: this.searchCombo,
+      searchComboKeywords: this.searchComboKeywords
     };
   }
 

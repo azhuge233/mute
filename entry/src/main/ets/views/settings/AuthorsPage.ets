@@ -4,6 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { AuthorParseResult, AuthorRule, parseAuthorInput } from '../../data/RuleData';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
+import { matchAuthor, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { showToast } from '../Toast';
@@ -41,8 +42,8 @@ function authorLabel(item: AuthorRule): string {
  * 作者子页（需求 F3 / F6，设计 §2.7.1 / §2.7.6 / §2.12.6）：添加框（uid 或主页链接）、列表（开关；左滑露出
  * 编辑（绿）与删除（红）两个圆形按钮，编辑进入行内改名）、添加后 5 秒撤销条。
  *
- * 本页没有搜索（设计 §2.7.1）：规则表通常只有十几条，翻一遍比输入还快。列表恒显示全表，
- * 过滤分支一并撤除——留一个可选可空的查询串，只会让「看到的表是不是全表」变成一个要追问的问题。
+ * 本页有搜索（设计 §2.7.1 修订版，2026-12-02）：标题栏放大镜开合搜索框，按昵称或 uid 过滤
+ * （无昵称的条目保留在表里、可按 uid 搜中）；未搜索时列表恒显示全表。
  *
  * **左滑两个圆**（A36，2026-12-02 同步改）：作者条目与组合页一样——编辑圆只改作者名（行内输入框 +
  * 保存 / 取消；保存空串 = 清空昵称、列表退回显示 uid），删除圆走确认；两处入口一致（F14）。
@@ -58,6 +59,8 @@ function authorLabel(item: AuthorRule): string {
 @ComponentV2
 export struct AuthorsPage {
   @Require @Param store: MuteStore;
+  /** 搜索态（设计 §2.7.1 修订）：放大镜在标题栏、搜索框在本页。 */
+  @Require @Param search: RuleSearchState;
   @Event onChanged: () => void = () => {
   };
 
@@ -75,6 +78,43 @@ export struct AuthorsPage {
   private confirmUid: string = '';
   /** 列表控制器：左滑动作点完要收起已展开的条目，靠它 `closeAllSwipeActions()`（`Scroller` 没有这个方法）。 */
   private scroller: ListScroller = new ListScroller();
+
+  /** 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它），不复位就会带着上一页的词进来。 */
+  aboutToAppear(): void {
+    this.search.close();
+  }
+
+  /** 当前可见的条目：未搜索时全表，搜索时按昵称或 uid 过滤（无昵称的条目可按 uid 搜中）。 */
+  private visible(): AuthorRule[] {
+    const key: string = this.search.key();
+    if (!this.search.active || key.length === 0) {
+      return this.store.authors;
+    }
+    const out: AuthorRule[] = [];
+    for (let i = 0; i < this.store.authors.length; i++) {
+      const item: AuthorRule = this.store.authors[i];
+      if (matchAuthor(key, item.nickname, item.uid)) {
+        out.push(item);
+      }
+    }
+    return out;
+  }
+
+  @Builder
+  searchEmptyOverlay() {
+    Column() {
+      Text($r('app.string.search_author_empty'))
+        .fontSize(FONT_BODY)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: PADDING_H, right: PADDING_H })
+    .hitTestBehavior(HitTestMode.None)
+  }
 
   private closeSwipe(): void {
     try {
@@ -343,14 +383,20 @@ export struct AuthorsPage {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       List({ space: GAP, scroller: this.scroller }) {
-        ListItem() {
-          this.addBlock()
+        if (this.search.active) {
+          ListItem() {
+            RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_author_placeholder') })
+          }
+        } else {
+          ListItem() {
+            this.addBlock()
+          }
         }
-        if (this.store.authors.length > 0) {
+        if (this.visible().length > 0) {
           // 键里带 `enabled` 与 `nickname`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
           // `store.reload()` 换回旧值时 Toggle 要跟着回退；`nickname` 管导入覆盖——同一 uid 的昵称变了，
           // `uid` 与 `enabled` 都没变时文本进不了键，行就会停在旧昵称
-          ForEach(this.store.authors, (item: AuthorRule) => {
+          ForEach(this.visible(), (item: AuthorRule) => {
             ListItem() {
               this.authorRow(item)
             }
@@ -377,6 +423,8 @@ export struct AuthorsPage {
 
       if (this.store.authors.length === 0) {
         this.emptyOverlay()
+      } else if (this.search.active && this.visible().length === 0) {
+        this.searchEmptyOverlay()
       }
 
       if (this.undoVisible) {

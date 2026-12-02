@@ -1,6 +1,7 @@
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { ComboRule } from '../../data/RuleData';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
+import { matchAuthor, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { showToast } from '../Toast';
@@ -42,6 +43,8 @@ function hasNickname(item: ComboRule): boolean {
 @ComponentV2
 export struct ComboPage {
   @Require @Param store: MuteStore;
+  /** 搜索态（设计 §2.7.1 修订）：放大镜在标题栏、搜索框在本页。 */
+  @Require @Param search: RuleSearchState;
   @Event onChanged: () => void = () => {
   };
   /** 整行可点：进该 uid 的关键字页（路由参数是 `ComboKeywordsParam`）。 */
@@ -57,6 +60,43 @@ export struct ComboPage {
   @Local confirmCount: number = 0;
   /** 列表控制器：左滑动作点完要收起已展开的条目。 */
   private scroller: ListScroller = new ListScroller();
+
+  /** 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它），不复位就会带着上一页的词进来。 */
+  aboutToAppear(): void {
+    this.search.close();
+  }
+
+  /** 当前可见的条目：未搜索时全表，搜索时按昵称或 uid 过滤。 */
+  private visible(): ComboRule[] {
+    const key: string = this.search.key();
+    if (!this.search.active || key.length === 0) {
+      return this.store.combos;
+    }
+    const out: ComboRule[] = [];
+    for (let i = 0; i < this.store.combos.length; i++) {
+      const item: ComboRule = this.store.combos[i];
+      if (matchAuthor(key, item.nickname, item.uid)) {
+        out.push(item);
+      }
+    }
+    return out;
+  }
+
+  @Builder
+  searchEmptyOverlay() {
+    Column() {
+      Text($r('app.string.search_combo_empty'))
+        .fontSize(FONT_BODY)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: PADDING_H, right: PADDING_H })
+    .hitTestBehavior(HitTestMode.None)
+  }
 
   private closeSwipe(): void {
     try {
@@ -241,10 +281,15 @@ export struct ComboPage {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       List({ space: GAP, scroller: this.scroller }) {
-        if (this.store.combos.length > 0) {
+        if (this.search.active) {
+          ListItem() {
+            RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_combo_placeholder') })
+          }
+        }
+        if (this.visible().length > 0) {
           // 键里带 `enabled` 与 `nickname`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
           // `store.reload()` 换回旧值时 Toggle 要跟着回退；`nickname` 管手动改名与导入覆盖。
-          ForEach(this.store.combos, (item: ComboRule) => {
+          ForEach(this.visible(), (item: ComboRule) => {
             ListItem() {
               this.comboRow(item)
             }
@@ -271,6 +316,8 @@ export struct ComboPage {
 
       if (this.store.combos.length === 0) {
         this.emptyOverlay()
+      } else if (this.search.active && this.visible().length === 0) {
+        this.searchEmptyOverlay()
       }
 
       // 删除确认层（设计 §8 / D48）：共用确认层，盖在本页之上

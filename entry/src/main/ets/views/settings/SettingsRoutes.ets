@@ -21,6 +21,7 @@ import { SettingsHome, SettingsTarget } from './SettingsHome';
 import { SettingsUnavailable } from './SettingsRow';
 import { StoragePage } from './StoragePage';
 import { TransferPage } from './TransferPage';
+import { RuleSearchState } from './RuleSearch';
 
 /** 十二个页面（主页 + 十一个）的路由名（设计 §2.7.1）：`pushPathByName` 与 `navDestination` 的 builder 共用这几处。 */
 export const ROUTE_SETTINGS: string = 'settings';
@@ -71,6 +72,11 @@ export interface SettingsEnv {
   avatarOf: (id: string) => PixelMap | undefined;
   /** 侧键能力态（设计 §2.7.8）：观察对象，查询回来时已推入的外观页跟着刷新。 */
   sideKeyState: SideKeyState;
+  /** 四个规则列表页的搜索态（设计 §2.7.1 修订）：放大镜在标题栏、搜索框在页面，两处改同一份。 */
+  searchKeywords: RuleSearchState;
+  searchAuthors: RuleSearchState;
+  searchCombo: RuleSearchState;
+  searchComboKeywords: RuleSearchState;
 }
 
 /** 路由名 → 页面标题。标题栏归 HDS（设计 §2.7.3），所以标题按路由给，不在每个页面里各写一份。 */
@@ -140,6 +146,23 @@ function routeOf(target: SettingsTarget): string {
  * 屏蔽规则页右上角多一个帮助按钮（设计 §2.12.4）：走 `titleBar.content.menu`，点它推帮助页。
  * 回调需要路由栈，所以标题栏配置从环境包里取 `stack`——标题本身仍按路由给。
  */
+/** 路由 → 该页的搜索态；四个列表页以外的路由返回 undefined（标题栏不挂放大镜）。 */
+function searchStateOf(env: SettingsEnv, name: string): RuleSearchState | undefined {
+  if (name === ROUTE_KEYWORDS) {
+    return env.searchKeywords;
+  }
+  if (name === ROUTE_AUTHORS) {
+    return env.searchAuthors;
+  }
+  if (name === ROUTE_COMBO) {
+    return env.searchCombo;
+  }
+  if (name === ROUTE_COMBO_KEYWORDS) {
+    return env.searchComboKeywords;
+  }
+  return undefined;
+}
+
 function titleBarOf(name: string, env: SettingsEnv): HdsNavigationTitleBarOptions {
   const options: HdsNavigationTitleBarOptions = {
     content: {
@@ -170,6 +193,26 @@ function titleBarOf(name: string, env: SettingsEnv): HdsNavigationTitleBarOption
     options.content = {
       title: { mainTitle: titleOf(name) },
       menu: { value: help }
+    };
+  }
+  // 四个规则列表页的放大镜（设计 §2.7.1 修订）：未激活是放大镜，激活后换成叉（再点即关）。
+  // 两个入口（这里与搜索框内的取消）都改同一个观察对象，页面内的搜索框跟着重绘。
+  const search: RuleSearchState | undefined = searchStateOf(env, name);
+  if (search !== undefined) {
+    const items: HdsNavigationMenuItemOptions[] = [
+      {
+        content: {
+          icon: search.active ? $r('sys.symbol.xmark') : $r('sys.symbol.magnifyingglass'),
+          label: $r('app.string.search_action'),
+          action: () => {
+            search.toggle();
+          }
+        }
+      }
+    ];
+    options.content = {
+      title: { mainTitle: titleOf(name) },
+      menu: { value: items }
     };
   }
   return options;
@@ -241,6 +284,7 @@ export function settingsDestination(name: string, env: SettingsEnv, param: Objec
       } else if (name === ROUTE_COMBO) {
         ComboPage({
           store: env.store,
+          search: env.searchCombo,
           onChanged: () => {
             env.onChanged();
           },
@@ -252,6 +296,7 @@ export function settingsDestination(name: string, env: SettingsEnv, param: Objec
       } else if (name === ROUTE_COMBO_KEYWORDS) {
         ComboKeywordsPage({
           store: env.store,
+          search: env.searchComboKeywords,
           uid: comboUidOf(param),
           onChanged: () => {
             env.onChanged();
@@ -262,6 +307,7 @@ export function settingsDestination(name: string, env: SettingsEnv, param: Objec
       } else if (name === ROUTE_KEYWORDS) {
         KeywordsPage({
           store: env.store,
+          search: env.searchKeywords,
           onChanged: () => {
             env.onChanged();
           }
@@ -269,6 +315,7 @@ export function settingsDestination(name: string, env: SettingsEnv, param: Objec
       } else if (name === ROUTE_AUTHORS) {
         AuthorsPage({
           store: env.store,
+          search: env.searchAuthors,
           onChanged: () => {
             env.onChanged();
           }

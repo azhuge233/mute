@@ -1,6 +1,7 @@
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { ComboKeyword, ComboRule } from '../../data/RuleData';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
+import { matchKeyword, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { showToast } from '../Toast';
@@ -39,6 +40,8 @@ function wordMessage(change: RuleChange): Resource | undefined {
 @ComponentV2
 export struct ComboKeywordsPage {
   @Require @Param store: MuteStore;
+  /** 搜索态（设计 §2.7.1 修订）：放大镜在标题栏、搜索框在本页。 */
+  @Require @Param search: RuleSearchState;
   /** 要看的那个组合作者 uid（来自路由参数 `ComboKeywordsParam`）。 */
   @Require @Param uid: string;
   @Event onChanged: () => void = () => {
@@ -58,6 +61,28 @@ export struct ComboKeywordsPage {
   private words(): ComboKeyword[] {
     const rule: ComboRule | undefined = this.combo();
     return rule === undefined ? [] : rule.keywords;
+  }
+
+  /** 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它），不复位会带着上一页（甚至上一个作者）的词进来。 */
+  aboutToAppear(): void {
+    this.search.close();
+  }
+
+  /** 当前可见的词：未搜索时全表，搜索时按关键字过滤（组合关键字页只按词匹配，不按作者名）。 */
+  private visibleWords(): ComboKeyword[] {
+    const all: ComboKeyword[] = this.words();
+    const key: string = this.search.key();
+    if (!this.search.active || key.length === 0) {
+      return all;
+    }
+    const out: ComboKeyword[] = [];
+    for (let i = 0; i < all.length; i++) {
+      const item: ComboKeyword = all[i];
+      if (matchKeyword(key, item.text)) {
+        out.push(item);
+      }
+    }
+    return out;
   }
 
   /** 作者层开关：关掉后词层开关一律置灰（设计 §2.12.4）。 */
@@ -259,16 +284,38 @@ export struct ComboKeywordsPage {
     .hitTestBehavior(HitTestMode.None)
   }
 
+  @Builder
+  searchEmptyOverlay() {
+    Column() {
+      Text($r('app.string.search_combo_keyword_empty'))
+        .fontSize(FONT_BODY)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: PADDING_H, right: PADDING_H })
+    .hitTestBehavior(HitTestMode.None)
+  }
+
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       List({ space: GAP, scroller: this.scroller }) {
-        ListItem() {
-          this.headerBlock()
+        if (this.search.active) {
+          ListItem() {
+            RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_combo_keyword_placeholder') })
+          }
+        } else {
+          ListItem() {
+            this.headerBlock()
+          }
         }
-        if (this.words().length > 0) {
+        if (this.visibleWords().length > 0) {
           // 键里带 `enabled`、`text` 与作者层状态：`ForEach` 对同键子节点不重建。
           // `enabled` 管写盘失败后 Toggle 回退；`text` 管编辑；作者层状态管词开关的置灰跟着变。
-          ForEach(this.words(), (item: ComboKeyword) => {
+          ForEach(this.visibleWords(), (item: ComboKeyword) => {
             ListItem() {
               this.wordRow(item)
             }
@@ -296,6 +343,8 @@ export struct ComboKeywordsPage {
 
       if (this.words().length === 0) {
         this.emptyOverlay()
+      } else if (this.search.active && this.visibleWords().length === 0) {
+        this.searchEmptyOverlay()
       }
 
       // 删除确认层（设计 §8 / D48）：共用确认层，盖在本页之上
