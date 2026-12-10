@@ -1,5 +1,6 @@
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { ComboRule } from '../../data/RuleData';
+import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { matchAuthor, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
@@ -12,11 +13,17 @@ const PADDING_V: number = 8;
 const INPUT_HEIGHT: number = 40;
 const CHEVRON_SIZE: number = 20;
 
+/**
+ * 规则变更的结果 → 提示。返回 undefined = 成功。
+ * `WRITE_FAILED` 那一支同时给失败振动（需求 F15）——本函数因此**有副作用**；
+ * 现有调用点都会把返回值弹成 toast，两者一起出。
+ */
 function comboMessage(change: RuleChange): Resource | undefined {
   if (change === RuleChange.NOT_FOUND) {
     return $r('app.string.toast_rule_missing');
   }
   if (change === RuleChange.WRITE_FAILED) {
+    Haptics.failure();
     return $r('app.string.toast_save_failed');
   }
   return undefined;
@@ -300,6 +307,11 @@ export struct ComboPage {
               end: {
                 builder: () => {
                   this.swipeButtons(item)
+                },
+                onStateChange: (state: SwipeActionState) => {
+                  if (state === SwipeActionState.EXPANDED) {
+                    Haptics.tap();
+                  }
                 }
               },
               edgeEffect: SwipeEdgeEffect.Spring

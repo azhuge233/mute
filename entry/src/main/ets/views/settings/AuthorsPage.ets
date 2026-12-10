@@ -1,6 +1,7 @@
 import { promptAction } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { Haptics } from '../Haptics';
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { AuthorParseResult, AuthorRule, parseAuthorInput } from '../../data/RuleData';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
@@ -17,6 +18,11 @@ const GAP: number = 8;
 const PADDING_V: number = 8;
 const INPUT_HEIGHT: number = 40;
 
+/**
+ * 规则变更的结果 → 提示。返回 undefined = 成功。
+ * `WRITE_FAILED` 那一支同时给失败振动（需求 F15）——本函数因此**有副作用**；
+ * 现有调用点都会把返回值弹成 toast，两者一起出。
+ */
 function authorMessage(change: RuleChange): Resource | undefined {
   if (change === RuleChange.PARSE_FAILED) {
     return $r('app.string.author_parse_failed');
@@ -28,6 +34,8 @@ function authorMessage(change: RuleChange): Resource | undefined {
     return $r('app.string.toast_rule_missing');
   }
   if (change === RuleChange.WRITE_FAILED) {
+    // 写盘失败：toast + 失败震动（需求 F15）。空词 / 重复 / 已不在都不走这里
+    Haptics.failure();
     return $r('app.string.toast_save_failed');
   }
   return undefined;
@@ -174,6 +182,7 @@ export struct AuthorsPage {
     this.undoUid = uid;
     this.undoToken++;
     this.undoVisible = true;
+    Haptics.success();
   }
 
   private undo(): void {
@@ -407,6 +416,11 @@ export struct AuthorsPage {
               end: {
                 builder: () => {
                   this.swipeButtons(item)
+                },
+                onStateChange: (state: SwipeActionState) => {
+                  if (state === SwipeActionState.EXPANDED) {
+                    Haptics.tap();
+                  }
                 }
               },
               edgeEffect: SwipeEdgeEffect.Spring

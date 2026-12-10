@@ -1,6 +1,6 @@
 import { MuteStore } from '../../store/MuteStore';
 import { EntryRow, PADDING_H, ROW_HEIGHT, SwitchRow } from './SettingsRow';
-import { showToast } from '../Toast';
+import { showSaveFailedToast } from '../Toast';
 
 const GAP: number = 8;
 
@@ -32,7 +32,7 @@ export struct RulesPage {
 
   private setFilterEnabled(enabled: boolean): void {
     if (!this.store.setFilterEnabled(enabled)) {
-      showToast(this.getUIContext(), $r('app.string.toast_save_failed'));
+      showSaveFailedToast(this.getUIContext());
       return;
     }
     this.onChanged();

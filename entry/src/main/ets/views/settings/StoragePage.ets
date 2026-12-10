@@ -4,7 +4,7 @@ import { formatBytes } from '../../data/CachePolicy';
 import { CacheService, CacheView, ClearResult } from '../../data/CacheService';
 import { MuteStore } from '../../store/MuteStore';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
-import { showToast } from '../Toast';
+import { showSaveFailedToast, showToast } from '../Toast';
 import { PADDING_H, ROW_HEIGHT, ReadoutRow, SwitchRow } from './SettingsRow';
 
 const DOMAIN: number = 0x0001;
@@ -51,7 +51,7 @@ export struct StoragePage {
 
   private setAutoClear(enabled: boolean): void {
     if (!this.store.setAutoClearCache(enabled)) {
-      showToast(this.getUIContext(), $r('app.string.toast_save_failed'));
+      showSaveFailedToast(this.getUIContext());
     }
   }
 

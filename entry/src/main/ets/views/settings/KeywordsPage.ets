@@ -1,5 +1,6 @@
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { KeywordRule, normalizeKeyword } from '../../data/RuleData';
+import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -17,6 +18,9 @@ const INPUT_HEIGHT: number = 40;
  *
  * 每一条失败都有自己的话：入参不合法（空、重复）与「写不进盘」不是一件事，「条目已不在表里」
  * 又是第三件——把三者都说成「保存失败」等于把不同原因记成一笔账。
+ *
+ * `WRITE_FAILED` 那一支除了返回文案，还给一记失败振动（需求 F15）：本函数因此**有副作用**。
+ * 四处调用点都会把返回值弹成 toast，两者一起出；若写出只取返回值不弹 toast 的调用，振动仍会响。
  */
 function keywordMessage(change: RuleChange): Resource | undefined {
   if (change === RuleChange.EMPTY) {
@@ -29,6 +33,7 @@ function keywordMessage(change: RuleChange): Resource | undefined {
     return $r('app.string.toast_rule_missing');
   }
   if (change === RuleChange.WRITE_FAILED) {
+    Haptics.failure();
     return $r('app.string.toast_save_failed');
   }
   return undefined;
@@ -116,6 +121,8 @@ export struct KeywordsPage {
     this.undoText = text;
     this.undoToken++;
     this.undoVisible = true;
+    // 添加成功：给一记「成功」震动（需求 F15）——撤销条在底部，用户视线还在列表上
+    Haptics.success();
     // 单字关键词允许，但提示可能误杀（需求 F2）
     if (text.length === 1) {
       showToast(this.getUIContext(), $r('app.string.keyword_single_char_hint'));
@@ -364,6 +371,13 @@ export struct KeywordsPage {
               end: {
                 builder: () => {
                   this.swipeButtons(item)
+                },
+                // 左滑到位（需求 F15）：从「滑着」到「露出完整面板」是一次状态跳变，
+                // 用状态回调而不是偏移量——后者会在拖动过程里反复触发，变成一路嗡嗡
+                onStateChange: (state: SwipeActionState) => {
+                  if (state === SwipeActionState.EXPANDED) {
+                    Haptics.tap();
+                  }
                 }
               },
               edgeEffect: SwipeEdgeEffect.Spring

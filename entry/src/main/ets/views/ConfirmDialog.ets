@@ -1,4 +1,5 @@
 import { FONT_BODY, FONT_HINT } from '../theme/TypeScale';
+import { Haptics } from './Haptics';
 
 /** 遮罩色：设计 §8 没给颜色，取半透明黑（与长按菜单编辑框的遮罩同值），不改深浅色语义。 */
 const DIALOG_SCRIM: string = '#66000000';
@@ -74,6 +75,9 @@ export struct ConfirmDialog {
               .backgroundColor($r('app.color.action_delete_bg'))
               .fontColor(Color.White)
               .onClick(() => {
+                // 落锤（需求 F15）：四条删除确认共用这里，不可逆动作用最重的一档。
+                // 取消不震——取消什么也没做
+                Haptics.heavy();
                 this.onConfirm();
               })
           }

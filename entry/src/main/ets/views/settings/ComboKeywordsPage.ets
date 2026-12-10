@@ -1,5 +1,6 @@
 import { ComboAddOutcome, MuteStore, RuleChange } from '../../store/MuteStore';
 import { ComboKeyword, ComboRule, normalizeKeyword } from '../../data/RuleData';
+import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { matchKeyword, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
@@ -14,6 +15,11 @@ const HEADER_GAP: number = 6;
 /** 词长上限：与 §2.12.5 的 `KEYWORD_MAX_LENGTH`（`views/LongPressActions.ets` 里为 30）同值。 */
 const WORD_MAX: number = 30;
 
+/**
+ * 规则变更的结果 → 提示。返回 undefined = 成功。
+ * `WRITE_FAILED` 那一支同时给失败振动（需求 F15）——本函数因此**有副作用**；
+ * 现有调用点都会把返回值弹成 toast，两者一起出。
+ */
 function wordMessage(change: RuleChange): Resource | undefined {
   if (change === RuleChange.EMPTY) {
     return $r('app.string.combo_keyword_empty');
@@ -25,6 +31,7 @@ function wordMessage(change: RuleChange): Resource | undefined {
     return $r('app.string.toast_rule_missing');
   }
   if (change === RuleChange.WRITE_FAILED) {
+    Haptics.failure();
     return $r('app.string.toast_save_failed');
   }
   return undefined;
@@ -97,6 +104,8 @@ export struct ComboKeywordsPage {
     }
     this.input = '';
     this.onChanged();
+    // 添加成功：与关键词页同一口径（需求 F15）
+    Haptics.success();
   }
 
   /** 当前可见的词：未搜索时全表，搜索时按关键字过滤（组合关键字页只按词匹配，不按作者名）。 */
@@ -387,6 +396,11 @@ export struct ComboKeywordsPage {
               end: {
                 builder: () => {
                   this.swipeButtons(item)
+                },
+                onStateChange: (state: SwipeActionState) => {
+                  if (state === SwipeActionState.EXPANDED) {
+                    Haptics.tap();
+                  }
                 }
               },
               edgeEffect: SwipeEdgeEffect.Spring

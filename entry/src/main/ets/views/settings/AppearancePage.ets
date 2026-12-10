@@ -2,7 +2,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { COLOR_MODE_AUTO, COLOR_MODE_DARK, COLOR_MODE_LIGHT } from '../../data/RuleData';
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { forceDarkSwitchEnabled } from '../../theme/ThemePolicy';
-import { showToast } from '../Toast';
+import { showSaveFailedToast } from '../Toast';
 import { SideKeyState } from '../SideKeyScroll';
 import { ChoiceRow, PADDING_H, ROW_HEIGHT, SwitchRow } from './SettingsRow';
 
@@ -42,7 +42,7 @@ export struct AppearancePage {
 
   private setForceWebDark(enabled: boolean): void {
     if (!this.store.setForceWebDark(enabled)) {
-      showToast(this.getUIContext(), $r('app.string.toast_save_failed'));
+      showSaveFailedToast(this.getUIContext());
       return;
     }
     this.onChanged();
@@ -51,7 +51,19 @@ export struct AppearancePage {
   /** 侧键滑动开关（设计 §2.7.8 / F13）：写失败提示并退回原值，与上一行同一口径。 */
   private setSideKeyScroll(enabled: boolean): void {
     if (!this.store.setSideKeyScroll(enabled)) {
-      showToast(this.getUIContext(), $r('app.string.toast_save_failed'));
+      showSaveFailedToast(this.getUIContext());
+      return;
+    }
+    this.onChanged();
+  }
+
+  /**
+   * 触感反馈开关（需求 F15 / 设计 §8）：写失败提示并退回原值，与旁边两行同一口径。
+   * 不调 `Haptics`——关开关的那一下不该振动，用户点它就是为了让它安静。
+   */
+  private setHapticFeedback(enabled: boolean): void {
+    if (!this.store.setHapticFeedback(enabled)) {
+      showSaveFailedToast(this.getUIContext());
       return;
     }
     this.onChanged();
@@ -68,7 +80,7 @@ export struct AppearancePage {
       return;
     }
     if (change === RuleChange.WRITE_FAILED) {
-      showToast(this.getUIContext(), $r('app.string.toast_save_failed'));
+      showSaveFailedToast(this.getUIContext());
       return;
     }
     hilog.error(DOMAIN, TAG, 'unknown color mode rejected');
@@ -164,7 +176,17 @@ export struct AppearancePage {
             this.setForceWebDark(value);
           }
         })
-        // 第三行：侧键滑动（F13）——设备不支持时置灰并写明原因，与上一行同一形状
+        // 第三行：触感反馈（F15）——排在侧键之前：马达几乎所有鸿蒙设备都有，智控键的普及度没那么广，
+        // 越普遍的能力越靠上
+        SwitchRow({
+          label: $r('app.string.settings_haptic_feedback'),
+          desc: $r('app.string.settings_haptic_feedback_desc'),
+          isOn: this.store.settings.hapticFeedback,
+          onChange: (value: boolean) => {
+            this.setHapticFeedback(value);
+          }
+        })
+        // 第四行：侧键滑动（F13）——设备不支持时置灰并写明原因，与上一行同一形状
         SwitchRow({
           label: $r('app.string.settings_side_key_scroll'),
           desc: $r('app.string.settings_side_key_scroll_desc'),

@@ -18,6 +18,7 @@ import { inputConsumer, inputDevice, KeyCode, KeyEvent } from '@kit.InputKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { webview } from '@kit.ArkWeb';
+import { Haptics } from './Haptics';
 
 const DOMAIN: number = 0x0001;
 const TAG: string = 'WeiboHN';
@@ -200,6 +201,10 @@ export class SideKeyScroll {
     const delta: number = Math.round(height * SIDE_KEY_STEP_RATIO) * direction;
     try {
       this.controllerOf().scrollBy(0, delta, SIDE_KEY_SCROLL_MS);
+      // 触感反馈（需求 F15）：智控键在机身侧面，屏幕滚了但手指看不到「是我按的」——
+      // 这一记轻震就是这个信号。height<=0 的丢弃分支上面已经返回，那种情况不震：
+      // 页面根本没动，震一下等于告诉用户「成功了」，比不震更糟。抛错的那一支也不震（同理）
+      Haptics.sideKey();
     } catch (error) {
       const err = error as BusinessError;
       if (err.code !== ERROR_CONTROLLER_NOT_ATTACHED) {

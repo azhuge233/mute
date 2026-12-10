@@ -6,6 +6,7 @@ import { MuteStore } from '../store/MuteStore';
 import { normalizeKeyword } from '../data/RuleData';
 import { ComboOutcome, LongPressActions, stripQuery } from './LongPressActions';
 import { showToast } from './Toast';
+import { Haptics } from './Haptics';
 import { UndoBar } from './UndoBar';
 
 const DOMAIN: number = 0x0001;
@@ -118,6 +119,9 @@ export class LongPressState {
     const menuHeight: number = items * MENU_ROW_HEIGHT + MENU_PADDING;
     this.placeAbove = this.layerHeight > 0 && (this.anchorY + menuHeight + MENU_MARGIN > this.layerHeight);
     this.menuShown = true;
+    // 触感反馈（需求 F15）：长按达成这一刻是用户唯一看不出「成没成」的地方——600ms 里没有任何信号，
+    // 震一下告诉他识别到了。一项都凑不出时上面已经返回，那种情况不震
+    Haptics.tap();
     // A25 / V6 ① 的读数：只打数字（锚点、层高、翻转标志），uid 与链接不进日志（需求 F10）
     hilog.info(DOMAIN, TAG,
       'long press menu: ax=%{public}d ay=%{public}d layer=%{public}d items=%{public}d above=%{public}s',
@@ -152,6 +156,9 @@ export class LongPressState {
     this.undoComboText = '';
     this.undoVisible = true;
     this.undoToken++;
+    // 到这里规则已经落表（调用方只在 `added` 非空时叫它）：给一记与「轻点」不同的成功确认。
+    // 撤销条在屏幕底部，用户的视线还在卡片上——振动是「已经生效了」的即时告知
+    Haptics.success();
   }
 
   showUndoAuthor(uid: string): void {
@@ -161,6 +168,7 @@ export class LongPressState {
     this.undoComboText = '';
     this.undoVisible = true;
     this.undoToken++;
+    Haptics.success();
   }
 
   /** 组合添加成功：撤销条记下 uid / 词 / 是不是新建的整条（设计 §2.12.5）。 */
@@ -172,6 +180,7 @@ export class LongPressState {
     this.undoComboCreated = created;
     this.undoVisible = true;
     this.undoToken++;
+    Haptics.success();
   }
 
   clearUndo(): void {

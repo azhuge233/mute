@@ -381,6 +381,17 @@ export struct MuteWeb {
     return this.store !== undefined ? this.store.systemDark : false;
   }
 
+  /**
+   * 触感反馈总开关（需求 F15）：`Web` 的长按文本选择振动由 ArkWeb 自己发（`enableHapticFeedback`，
+   * 默认开启），**不经过 `views/Haptics.ets`**。2026-12-10 实机报的现象就是这一条：应用开关关掉后，
+   * 长按卡片的菜单不震了，但长按正文、滑动选字还在震——那是系统那一份。
+   *
+   * 接上同一个开关，应用侧与系统侧才一起安静。`store` 缺席时落与 `data/RuleData.ets` 默认值相同的「开」。
+   */
+  private hapticFeedbackOn(): boolean {
+    return this.store !== undefined ? this.store.settings.hapticFeedback : true;
+  }
+
   build() {
     Web({ src: HOME_URL, controller: this.controller })
       .javaScriptAccess(true)
@@ -401,6 +412,9 @@ export struct MuteWeb {
       })
       // 文本长按的出口（设计 §2.8 A 路径 / D36）：往系统选词工具条里追加三项，不自绘
       .editMenuOptions(this.editMenu())
+      // 系统那一份长按振动（设计 §8 / 需求 F15）：ArkWeb 的文本选择自带振动、默认开启，
+      // 不接开关的话「关了触感反馈但长按正文还震」——两项必须同一个值，否则开关只说了一半
+      .enableHapticFeedback(this.hapticFeedbackOn())
       // 触点通道（设计 §2.8 / D29）：每次触摸都把最新触点交上去，长按菜单拿它当锚点。
       // 手指抬起时 `touches` 为空，保留上一次的值——锚点是「按下时那一处」，不是抬起处。
       .onTouch((event: TouchEvent) => {

@@ -18,6 +18,7 @@ import { RuleData } from '../data/RuleData';
 import { SystemTheme, ThemeService } from '../theme/ThemeService';
 import { HOME_URL, loadWhenAttached } from '../views/MuteWeb';
 import { SideKeyScroll } from '../views/SideKeyScroll';
+import { Haptics } from '../views/Haptics';
 import { AccountMeta, AccountService, LOGIN_URL, LoginMode } from '../account/AccountService';
 import { AccountAvatar } from '../account/AccountAvatar';
 import { AccountViewState } from '../account/AccountViewState';
@@ -107,6 +108,9 @@ struct MuteNavigation {
       this.applyBarStyle(color);
     });
     this.store = new MuteStore(new RuleData(context));
+    // 触感反馈（需求 F15）：把总开关的读法绑给震动出口。它每次触发时现读，
+    // 用户在设置里关了开关不用重新绑——也不会出现「绑定时开着、之后关了就忘了」的分叉
+    Haptics.bind(() => this.store !== undefined && this.store.settings.hapticFeedback);
     this.reloadAccounts();
     this.applyTheme();
     // 引擎装好后回推一次（设计 §2.3 第 11 条）：`ready` 之前引擎不判定，不回推就等于过滤不生效

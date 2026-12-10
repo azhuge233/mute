@@ -5,7 +5,7 @@ import { ExportPayload, ImportResult, Transfer, TransferOutcome } from '../../da
 import { MergeWrite, MuteStore, RulesWrite } from '../../store/MuteStore';
 import { FONT_BODY } from '../../theme/TypeScale';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { showToast } from '../Toast';
+import { showSaveFailedToast, showToast } from '../Toast';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
 const DOMAIN: number = 0x0001;
@@ -96,7 +96,14 @@ export struct TransferPage {
       this.onChanged();
     }
     if (!ok) {
-      showToast(this.getUIContext(), touched ? partial : $r('app.string.toast_save_failed'));
+      // 两件不同的事（评审第 1 条）：动过盘但没全写成 = 部分导入，走中性提示；
+      // 一张表都没写成 = 全盘失败，走统一出口（它同时负责失败震动）——
+      // 这一条恰恰是最该振的，之前漏了它，开关打开时全盘失败反而一声不响
+      if (touched) {
+        showToast(this.getUIContext(), partial);
+      } else {
+        showSaveFailedToast(this.getUIContext());
+      }
       return false;
     }
     return true;

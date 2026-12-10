@@ -139,7 +139,7 @@ export class MuteStore {
   setFilterEnabled(enabled: boolean): boolean {
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: enabled, colorMode: s.colorMode, forceWebDark: s.forceWebDark,
-      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll });
+      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback });
   }
 
   /** 三模式只认三个合法值：不认识的值不落盘，按非法入参返回，与写失败分开报。 */
@@ -150,7 +150,7 @@ export class MuteStore {
     }
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: mode, forceWebDark: s.forceWebDark,
-      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll })
+      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback })
       ? RuleChange.OK
       : RuleChange.WRITE_FAILED;
   }
@@ -158,7 +158,7 @@ export class MuteStore {
   setForceWebDark(enabled: boolean): boolean {
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode, forceWebDark: enabled,
-      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll });
+      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback });
   }
 
   /**
@@ -168,7 +168,8 @@ export class MuteStore {
   setAutoClearCache(enabled: boolean): boolean {
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode,
-      forceWebDark: s.forceWebDark, autoClearCache: enabled, sideKeyScroll: s.sideKeyScroll });
+      forceWebDark: s.forceWebDark, autoClearCache: enabled, sideKeyScroll: s.sideKeyScroll,
+      hapticFeedback: s.hapticFeedback });
   }
 
   /**
@@ -178,7 +179,19 @@ export class MuteStore {
   setSideKeyScroll(enabled: boolean): boolean {
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode,
-      forceWebDark: s.forceWebDark, autoClearCache: s.autoClearCache, sideKeyScroll: enabled });
+      forceWebDark: s.forceWebDark, autoClearCache: s.autoClearCache, sideKeyScroll: enabled,
+      hapticFeedback: s.hapticFeedback });
+  }
+
+  /**
+   * 触感反馈开关（设计 §8，需求 F15）：落 `mute.settings` 的 `hapticFeedback`，默认开。
+   * 与旁边两个同形：写失败按盘重读，界面上的 Toggle 跟着退回原值，不出现「界面上关了、盘上还开着」。
+   */
+  setHapticFeedback(enabled: boolean): boolean {
+    const s: MuteSettings = this.settings;
+    return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode,
+      forceWebDark: s.forceWebDark, autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll,
+      hapticFeedback: enabled });
   }
 
   // ---- 关键词（需求 F2 / F6）----
@@ -801,8 +814,8 @@ export class MuteStore {
   }
 
   /**
-   * 导出的设置：**显式剔除** `autoClearCache` 与 `sideKeyScroll`（设计 §2.4）。
-   * 前者是本机的缓存策略，后者是本机侧键能力偏好，换设备导入不该带走。
+   * 导出的设置：**显式剔除** `autoClearCache`、`sideKeyScroll` 与 `hapticFeedback`（设计 §2.4）。
+   * 前者是本机的缓存策略，中者是本机侧键能力偏好，后者也是本机偏好（换设备马达不同）——换设备导入不该带走。
    * 导出处不走 `this.settings` 直接交出去，就是为了让这项剔除只有一处，不靠每个调用方记得剥一层。
    */
   exportSettings(): ExportSettings {

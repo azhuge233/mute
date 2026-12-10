@@ -29,6 +29,9 @@ export const COLOR_MODE_DARK: string = 'dark';
  *
  * `sideKeyScroll` 是侧键滑动开关（设计 §2.7.8，需求 F13），默认开；它依赖具体设备是否上报侧键滑动事件，
  * 同样是本机偏好，导出时一并剔除（同 `autoClearCache`）。
+ *
+ * `hapticFeedback` 是触感反馈总开关（需求 F15 / 设计 §8），默认开；它也是本机偏好（换设备马达不同），
+ * 导出时一并剔除。
  */
 export interface MuteSettings {
   filterEnabled: boolean;
@@ -36,6 +39,7 @@ export interface MuteSettings {
   forceWebDark: boolean;
   autoClearCache: boolean;
   sideKeyScroll: boolean;
+  hapticFeedback: boolean;
 }
 
 /** `mute.keywords` 的一条（设计 §2.4）。`text` 是规范化之后的文本。 */
@@ -85,6 +89,7 @@ interface RawSettings {
   forceWebDark?: boolean;
   autoClearCache?: boolean;
   sideKeyScroll?: boolean;
+  hapticFeedback?: boolean;
 }
 
 interface RawKeyword {
@@ -115,7 +120,8 @@ interface RawCombo {
 
 export function defaultSettings(): MuteSettings {
   return {
-    filterEnabled: true, colorMode: COLOR_MODE_AUTO, forceWebDark: true, autoClearCache: false, sideKeyScroll: true
+    filterEnabled: true, colorMode: COLOR_MODE_AUTO, forceWebDark: true, autoClearCache: false, sideKeyScroll: true,
+    hapticFeedback: true
   };
 }
 
@@ -260,6 +266,8 @@ function parseSettings(raw: string): MuteSettings {
   out.autoClearCache = typeof parsed.autoClearCache === 'boolean' ? parsed.autoClearCache : out.autoClearCache;
   // 盘上没有这个键（旧版本、或从别的设备导进来的设置）按默认「开」处理（设计 §2.7.8）
   out.sideKeyScroll = typeof parsed.sideKeyScroll === 'boolean' ? parsed.sideKeyScroll : out.sideKeyScroll;
+  // 同上：触感反馈缺键按默认「开」（需求 F15）
+  out.hapticFeedback = typeof parsed.hapticFeedback === 'boolean' ? parsed.hapticFeedback : out.hapticFeedback;
   const mode: string = typeof parsed.colorMode === 'string' ? parsed.colorMode : '';
   out.colorMode = isKnownColorMode(mode) ? mode : COLOR_MODE_AUTO;
   return out;

@@ -46,7 +46,7 @@
     },
     {
       "name": "settings_filter_enabled_desc",
-      "value": "关闭后全部卡片显示；含关键词与作者规则"
+      "value": "关闭后显示全部卡片"
     },
     {
       "name": "settings_group_keywords",
@@ -102,7 +102,7 @@
     },
     {
       "name": "settings_force_dark_desc",
-      "value": "深色模式下强制网页反色；浅色模式不受影响"
+      "value": "深色模式下网页反色"
     },
     {
       "name": "settings_force_dark_hint",
@@ -126,11 +126,19 @@
     },
     {
       "name": "settings_side_key_scroll_desc",
-      "value": "上下滑动电源键，滚动时间线"
+      "value": "滑动电源键滚动时间线"
     },
     {
       "name": "settings_side_key_unsupported",
       "value": "设备不支持"
+    },
+    {
+      "name": "settings_haptic_feedback",
+      "value": "触感反馈"
+    },
+    {
+      "name": "settings_haptic_feedback_desc",
+      "value": "操作时轻微振动"
     },
     {
       "name": "settings_account_manage",

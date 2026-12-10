@@ -5,6 +5,7 @@ import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from './CircleAction';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExpiredBanner } from './MuteBanner';
 import { PADDING_H, ROW_HEIGHT } from './settings/SettingsRow';
+import { Haptics } from './Haptics';
 
 const GAP: number = 8;
 const PADDING_V: number = 8;
@@ -256,6 +257,11 @@ export struct AccountList {
             end: {
               builder: () => {
                 this.swipeButtons(account)
+              },
+              onStateChange: (state: SwipeActionState) => {
+                if (state === SwipeActionState.EXPANDED) {
+                  Haptics.tap();
+                }
               }
             },
             edgeEffect: SwipeEdgeEffect.Spring

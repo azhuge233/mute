@@ -6,7 +6,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ComboAddOutcome, MuteStore, RuleChange } from '../store/MuteStore';
 import { normalizeKeyword } from '../data/RuleData';
 import { readAuthorNickname } from '../account/NicknameReader';
-import { showToast } from './Toast';
+import { showSaveFailedToast, showToast } from './Toast';
 
 const DOMAIN: number = 0x0001;
 const TAG: string = 'WeiboHN';
@@ -93,6 +93,11 @@ export class LongPressActions {
 
   private toast(ui: UIContext, message: Resource): void {
     showToast(ui, message);
+  }
+
+  /** 写盘失败：toast + 失败震动（需求 F15）。参数不合法、条目已不在都不走这里。 */
+  private toastFailed(ui: UIContext): void {
+    showSaveFailedToast(ui);
   }
 
   // ---- 复制 ----
@@ -197,7 +202,7 @@ export class LongPressActions {
       return '';
     }
     if (change === RuleChange.WRITE_FAILED) {
-      this.toast(ui, $r('app.string.toast_save_failed'));
+      this.toastFailed(ui);
       return '';
     }
     this.changed();
@@ -259,7 +264,7 @@ export class LongPressActions {
       return false;
     }
     if (change === RuleChange.WRITE_FAILED) {
-      this.toast(ui, $r('app.string.toast_save_failed'));
+      this.toastFailed(ui);
       return false;
     }
     this.changed();
@@ -316,7 +321,7 @@ export class LongPressActions {
       return { added: '', editor: '', created: false };
     }
     if (result.change === RuleChange.WRITE_FAILED) {
-      this.toast(ui, $r('app.string.toast_save_failed'));
+      this.toastFailed(ui);
       return { added: '', editor: '', created: false };
     }
     this.changed();
@@ -359,8 +364,10 @@ export class LongPressActions {
       this.changed();
       return;
     }
-    this.toast(ui, change === RuleChange.NOT_FOUND
-      ? $r('app.string.toast_rule_missing')
-      : $r('app.string.toast_save_failed'));
+    if (change === RuleChange.NOT_FOUND) {
+      this.toast(ui, $r('app.string.toast_rule_missing'));
+      return;
+    }
+    this.toastFailed(ui);
   }
 }
