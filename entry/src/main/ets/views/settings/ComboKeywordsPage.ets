@@ -4,7 +4,7 @@ import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { matchKeyword, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { showConfirmDialog } from '../ConfirmDialog';
 import { showToast } from '../Toast';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
@@ -58,9 +58,6 @@ export struct ComboKeywordsPage {
 
   @Local editingText: string = '';
   @Local editText: string = '';
-  /** 删除确认层的开关与待删条目（设计 §8「删除确认」）。 */
-  @Local confirmShown: boolean = false;
-  @Local confirmWord: string = '';
   /** 手动加词输入框的值（用户 2026-12-03：与关键词页同形的添加块）。 */
   @Local input: string = '';
   private scroller: ListScroller = new ListScroller();
@@ -194,8 +191,13 @@ export struct ComboKeywordsPage {
 
   /** 删除确认（设计 §2.12.4）：标题「删除关键字」，正文就是该词（`combo_keyword_delete_confirm_msg` 的 `%s`）。 */
   private confirmRemove(text: string): void {
-    this.confirmWord = text;
-    this.confirmShown = true;
+    showConfirmDialog(this.getUIContext(), {
+      title: $r('app.string.combo_keyword_delete_confirm'),
+      message: $r('app.string.combo_keyword_delete_confirm_msg', text),
+      onConfirm: () => {
+        this.remove(text);
+      }
+    });
   }
 
   @Builder
@@ -425,19 +427,6 @@ export struct ComboKeywordsPage {
         this.searchEmptyOverlay()
       }
 
-      // 删除确认层（设计 §8 / D48）：共用确认层，盖在本页之上
-      ConfirmDialog({
-        shown: this.confirmShown,
-        title: $r('app.string.combo_keyword_delete_confirm'),
-        message: $r('app.string.combo_keyword_delete_confirm_msg', this.confirmWord),
-        onConfirm: () => {
-          this.confirmShown = false;
-          this.remove(this.confirmWord);
-        },
-        onCancel: () => {
-          this.confirmShown = false;
-        }
-      })
     }
     .width('100%')
     .height('100%')

@@ -2,7 +2,7 @@ import { AccountMeta } from '../account/AccountService';
 import { AccountViewState } from '../account/AccountViewState';
 import { FONT_BODY, FONT_HINT } from '../theme/TypeScale';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from './CircleAction';
-import { ConfirmDialog } from './ConfirmDialog';
+import { showConfirmDialog } from './ConfirmDialog';
 import { ExpiredBanner } from './MuteBanner';
 import { PADDING_H, ROW_HEIGHT } from './settings/SettingsRow';
 import { Haptics } from './Haptics';
@@ -65,9 +65,6 @@ export struct AccountList {
 
   @Local renamingId: string = '';
   @Local renameText: string = '';
-  /** 删除确认层的开关与待删账号（设计 §8「删除确认」/ D48）：四条删除确认共用 `views/ConfirmDialog.ets`。 */
-  @Local confirmShown: boolean = false;
-  private confirmId: string = '';
   /** 列表控制器：左滑动作点完要收起已展开的条目，靠它 `closeAllSwipeActions()`（`Scroller` 没有这个方法）。 */
   private scroller: ListScroller = new ListScroller();
 
@@ -110,12 +107,17 @@ export struct AccountList {
   }
 
   /**
-   * 删除确认（设计 §8「删除确认」/ A37）：确认层用共用的 `views/ConfirmDialog.ets`——确认钮红底白字、
-   * 取消钮中性。标题点明对象，正文写影响范围（账号的本地登录快照会一并删除）。
+   * 删除确认（设计 §8「删除确认」/ A37）：走系统默认弹窗（共用 `views/ConfirmDialog.ets` 的 `showConfirmDialog`）——
+   * 确认钮红字、取消钮系统默认色。标题点明对象，正文写影响范围（账号的本地登录快照会一并删除）。
    */
   private confirmDelete(account: AccountMeta): void {
-    this.confirmId = account.id;
-    this.confirmShown = true;
+    showConfirmDialog(this.getUIContext(), {
+      title: $r('app.string.account_delete_confirm_title'),
+      message: $r('app.string.account_delete_confirm_msg'),
+      onConfirm: () => {
+        this.onDelete(account.id);
+      }
+    });
   }
 
   @Builder
@@ -307,19 +309,6 @@ export struct AccountList {
       }
       .width('100%')
       .height('100%')
-      // 删除确认层（设计 §8 / D48）：四条删除确认共用它，盖在列表之上
-      ConfirmDialog({
-        shown: this.confirmShown,
-        title: $r('app.string.account_delete_confirm_title'),
-        message: $r('app.string.account_delete_confirm_msg'),
-        onConfirm: () => {
-          this.confirmShown = false;
-          this.onDelete(this.confirmId);
-        },
-        onCancel: () => {
-          this.confirmShown = false;
-        }
-      })
     }
     .width('100%')
     .layoutWeight(1)

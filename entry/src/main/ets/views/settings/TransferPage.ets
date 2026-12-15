@@ -4,7 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ExportPayload, ImportResult, Transfer, TransferOutcome } from '../../data/Transfer';
 import { MergeWrite, MuteStore, RulesWrite } from '../../store/MuteStore';
 import { FONT_BODY } from '../../theme/TypeScale';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { showConfirmDialog } from '../ConfirmDialog';
 import { showSaveFailedToast, showToast } from '../Toast';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
@@ -21,8 +21,8 @@ const IMPORT_BUTTONS: number = 3;
  *
  * 读写与校验都在 `data/Transfer.ets`：本页只发指令、把结果翻成提示。选择器返回空数组即用户取消，
  * 提示「已取消」、规则表不变、不记错误码（设计 §2.4）。清空是二次确认，文案写明影响范围；
- * 按钮与确认框按危险动作的固定形状（设计 §8「清空全部」/ A37 / D48）：按钮红底白字，
- * 确认框用共用的 `views/ConfirmDialog.ets`（确认红底白字、取消中性）。
+ * 按钮与确认框按危险动作的固定形状（设计 §8「清空全部」/ A37）：按钮红底白字，
+ * 确认框走系统默认弹窗（共用 `views/ConfirmDialog.ets` 的 `showConfirmDialog`），确认钮红字、取消钮系统默认色。
  */
 @ComponentV2
 export struct TransferPage {
@@ -30,9 +30,6 @@ export struct TransferPage {
   /** 规则变了：宿主据此推 `applyConfig` / `rescan`。 */
   @Event onChanged: () => void = () => {
   };
-
-  /** 清空确认层的开关（设计 §8「删除确认」/ D48）。 */
-  @Local confirmShown: boolean = false;
 
   private transfer: Transfer | undefined = undefined;
 
@@ -72,9 +69,9 @@ export struct TransferPage {
     this.getUIContext().getPromptAction().showDialog({
       title: $r('app.string.settings_import'),
       buttons: [
-        { text: $r('app.string.settings_import_merge'), color: $r('app.color.title_text') },
-        { text: $r('app.string.settings_import_overwrite'), color: $r('app.color.title_text') },
-        { text: $r('app.string.common_cancel'), color: $r('app.color.title_text') }
+        { text: $r('app.string.settings_import_merge'), color: $r('sys.color.ohos_id_color_text_primary_activated') },
+        { text: $r('app.string.settings_import_overwrite'), color: $r('sys.color.ohos_id_color_text_primary_activated') },
+        { text: $r('app.string.common_cancel'), color: $r('sys.color.ohos_id_color_text_primary_activated') }
       ]
     })
       .then((result: promptAction.ShowDialogSuccessResponse) => {
@@ -141,9 +138,16 @@ export struct TransferPage {
       $r('app.string.toast_imported', result.keywords.length + result.authors.length + result.combos.length));
   }
 
-  /** 清空全部：先弹确认层，确认后才真的清（需求 F6 / A37）。 */
+  /** 清空全部：先弹确认弹窗，确认后才真的清（需求 F6 / A37）。 */
   private confirmClear(): void {
-    this.confirmShown = true;
+    showConfirmDialog(this.getUIContext(), {
+      title: $r('app.string.settings_clear_confirm_title'),
+      message: $r('app.string.settings_clear_confirm_msg'),
+      confirmText: $r('app.string.common_confirm'),
+      onConfirm: () => {
+        this.clearAll();
+      }
+    });
   }
 
   /**
@@ -195,20 +199,6 @@ export struct TransferPage {
       .width('100%')
       .height('100%')
       .align(Alignment.Top)
-      // 清空确认层（设计 §8「清空全部」/ D48）：与三处删除确认同形、同一个组件
-      ConfirmDialog({
-        shown: this.confirmShown,
-        title: $r('app.string.settings_clear_confirm_title'),
-        message: $r('app.string.settings_clear_confirm_msg'),
-        confirmText: $r('app.string.common_confirm'),
-        onConfirm: () => {
-          this.confirmShown = false;
-          this.clearAll();
-        },
-        onCancel: () => {
-          this.confirmShown = false;
-        }
-      })
     }
     .width('100%')
     .height('100%')

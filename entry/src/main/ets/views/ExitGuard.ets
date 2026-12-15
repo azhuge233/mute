@@ -74,8 +74,8 @@ export class ExitGuard {
     ui.getPromptAction().showDialog({
       title: $r('app.string.exit_confirm_title'),
       buttons: [
-        { text: $r('app.string.common_exit'), color: $r('app.color.title_text') },
-        { text: $r('app.string.common_cancel'), color: $r('app.color.title_text') }
+        { text: $r('app.string.common_exit'), color: $r('sys.color.ohos_id_color_text_primary_activated') },
+        { text: $r('app.string.common_cancel'), color: $r('sys.color.ohos_id_color_text_primary_activated') }
       ]
     })
       .then((result: promptAction.ShowDialogSuccessResponse) => {

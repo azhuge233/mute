@@ -230,8 +230,8 @@ export class LongPressActions {
         title: $r('app.string.author_add_title'),
         message: message,
         buttons: [
-          { text: $r('app.string.common_confirm'), color: $r('app.color.title_text') },
-          { text: $r('app.string.common_cancel'), color: $r('app.color.title_text') }
+          { text: $r('app.string.common_confirm'), color: $r('sys.color.ohos_id_color_text_primary_activated') },
+          { text: $r('app.string.common_cancel'), color: $r('sys.color.ohos_id_color_text_primary_activated') }
         ]
       })
         .then((result: promptAction.ShowDialogSuccessResponse) => {
@@ -245,6 +245,8 @@ export class LongPressActions {
         .catch((error: BusinessError) => {
           hilog.error(DOMAIN, TAG, 'author dialog failed: %{public}d %{public}s', error.code, error.message);
         });
+    }).catch((error: BusinessError) => {
+      hilog.error(DOMAIN, TAG, 'block author failed: %{public}d %{public}s', error.code, error.message);
     });
   }
 
@@ -298,6 +300,8 @@ export class LongPressActions {
     readAuthorNickname(this.controller, cleanUid).then((nickname: string) => {
       const name: string = nickname.length > 0 ? nickname : cleanUid;
       onAdded(this.commitCombo(ui, cleanUid, name, text));
+    }).catch((error: BusinessError) => {
+      hilog.error(DOMAIN, TAG, 'combo add failed: %{public}d %{public}s', error.code, error.message);
     });
   }
 

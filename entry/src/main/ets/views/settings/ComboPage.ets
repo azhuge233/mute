@@ -4,7 +4,7 @@ import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { matchAuthor, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { showConfirmDialog } from '../ConfirmDialog';
 import { showToast } from '../Toast';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
@@ -60,11 +60,6 @@ export struct ComboPage {
 
   @Local editingUid: string = '';
   @Local editText: string = '';
-  /** 删除确认层的开关与待删条目（设计 §8「删除确认」）。 */
-  @Local confirmShown: boolean = false;
-  @Local confirmUid: string = '';
-  @Local confirmName: string = '';
-  @Local confirmCount: number = 0;
   /** 列表控制器：左滑动作点完要收起已展开的条目。 */
   private scroller: ListScroller = new ListScroller();
 
@@ -162,10 +157,15 @@ export struct ComboPage {
    */
   private confirmRemove(item: ComboRule): void {
     const current: ComboRule | undefined = this.store.comboOf(item.uid);
-    this.confirmUid = item.uid;
-    this.confirmName = comboLabel(current !== undefined ? current : item);
-    this.confirmCount = current !== undefined ? current.keywords.length : 0;
-    this.confirmShown = true;
+    const name: string = comboLabel(current !== undefined ? current : item);
+    const count: number = current !== undefined ? current.keywords.length : 0;
+    showConfirmDialog(this.getUIContext(), {
+      title: $r('app.string.combo_delete_confirm'),
+      message: $r('app.string.combo_delete_confirm_msg', name, item.uid, count),
+      onConfirm: () => {
+        this.remove(item.uid);
+      }
+    });
   }
 
   @Builder
@@ -335,19 +335,6 @@ export struct ComboPage {
         this.searchEmptyOverlay()
       }
 
-      // 删除确认层（设计 §8 / D48）：共用确认层，盖在本页之上
-      ConfirmDialog({
-        shown: this.confirmShown,
-        title: $r('app.string.combo_delete_confirm'),
-        message: $r('app.string.combo_delete_confirm_msg', this.confirmName, this.confirmUid, this.confirmCount),
-        onConfirm: () => {
-          this.confirmShown = false;
-          this.remove(this.confirmUid);
-        },
-        onCancel: () => {
-          this.confirmShown = false;
-        }
-      })
     }
     .width('100%')
     .height('100%')

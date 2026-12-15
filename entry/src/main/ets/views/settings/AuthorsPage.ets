@@ -7,7 +7,7 @@ import { AuthorParseResult, AuthorRule, parseAuthorInput } from '../../data/Rule
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { matchAuthor, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { showConfirmDialog } from '../ConfirmDialog';
 import { showToast } from '../Toast';
 import { UndoBar } from '../UndoBar';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
@@ -58,7 +58,7 @@ function authorLabel(item: AuthorRule): string {
  * 圆的尺寸、配色与面板三档间距与关键词页共用 `views/CircleAction.ets`。列表本体是 `List` + `ListItem`：
  * `swipeAction` 只能挂 `ListItem`，整页因此是 `List`（添加框也是列表项），不套一层 `Scroll`。
  *
- * 删除走共用确认层（设计 §8「删除确认」/ D48）：与关键词页、账号列表、清空全部规则同一形。
+ * 删除走共用确认弹窗（设计 §8「删除确认」）：与关键词页、账号列表、清空全部规则同一形。
  *
  * 添加分两步（设计 §2.4「添加作者的确认弹窗」）：`parseAuthorInput` 解析出 uid → 弹「屏蔽作者」+ uid
  * → 点确定才落盘。设置页入口没有昵称来源（纯字符串处理、不发请求），所以弹窗只显示 uid；
@@ -77,13 +77,8 @@ export struct AuthorsPage {
   @Local editText: string = '';
   @Local undoVisible: boolean = false;
   @Local undoToken: number = 0;
-  /** 删除确认层的开关与待删条目（设计 §8「删除确认」/ D48）。 */
-  @Local confirmShown: boolean = false;
-  @Local confirmText: string = '';
   /** 撤销目标：uid。 */
   private undoUid: string = '';
-  /** 待删的 uid：确认层点「删除」之后才用它。 */
-  private confirmUid: string = '';
   /** 列表控制器：左滑动作点完要收起已展开的条目，靠它 `closeAllSwipeActions()`（`Scroller` 没有这个方法）。 */
   private scroller: ListScroller = new ListScroller();
 
@@ -154,8 +149,8 @@ export struct AuthorsPage {
       title: $r('app.string.author_add_title'),
       message: uid,
       buttons: [
-        { text: $r('app.string.common_confirm'), color: $r('app.color.title_text') },
-        { text: $r('app.string.common_cancel'), color: $r('app.color.title_text') }
+        { text: $r('app.string.common_confirm'), color: $r('sys.color.ohos_id_color_text_primary_activated') },
+        { text: $r('app.string.common_cancel'), color: $r('sys.color.ohos_id_color_text_primary_activated') }
       ]
     })
       .then((result: promptAction.ShowDialogSuccessResponse) => {
@@ -209,13 +204,18 @@ export struct AuthorsPage {
   }
 
   /**
-   * 删除确认（设计 §8「删除确认」/ A37、D48）：确认层是共用的 `views/ConfirmDialog.ets`——确认钮红底白字、
-   * 取消钮中性。标题点明对象（「删除作者？」），正文写这一条是谁——昵称读不到时写 uid，与列表同一口径。
+   * 删除确认（设计 §8「删除确认」/ A37）：走系统默认弹窗（共用 `views/ConfirmDialog.ets` 的 `showConfirmDialog`）——
+   * 确认钮红字、取消钮系统默认色。标题点明对象（「删除作者？」），正文写这一条是谁——昵称读不到时写 uid，
+   * 与列表同一口径。
    */
   private confirmRemove(item: AuthorRule): void {
-    this.confirmUid = item.uid;
-    this.confirmText = authorLabel(item);
-    this.confirmShown = true;
+    showConfirmDialog(this.getUIContext(), {
+      title: $r('app.string.author_delete_confirm'),
+      message: authorLabel(item),
+      onConfirm: () => {
+        this.remove(item.uid);
+      }
+    });
   }
 
   private setEnabled(uid: string, isOn: boolean): void {
@@ -456,19 +456,6 @@ export struct AuthorsPage {
           }
         })
       }
-      // 删除确认层（设计 §8 / D48）：四条删除确认共用它，盖在本页之上
-      ConfirmDialog({
-        shown: this.confirmShown,
-        title: $r('app.string.author_delete_confirm'),
-        message: this.confirmText,
-        onConfirm: () => {
-          this.confirmShown = false;
-          this.remove(this.confirmUid);
-        },
-        onCancel: () => {
-          this.confirmShown = false;
-        }
-      })
     }
     .width('100%')
     .height('100%')

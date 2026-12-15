@@ -3,7 +3,7 @@ import { KeywordRule, normalizeKeyword } from '../../data/RuleData';
 import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { showConfirmDialog } from '../ConfirmDialog';
 import { showToast } from '../Toast';
 import { UndoBar } from '../UndoBar';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
@@ -67,10 +67,6 @@ export struct KeywordsPage {
   @Local undoVisible: boolean = false;
   /** 撤销条令牌：每添加一次加一，浮条据此重开 5 秒（浮条不重建）。 */
   @Local undoToken: number = 0;
-  /** 删除确认层的开关与待删条目（设计 §8「删除确认」/ D48）：四条删除确认共用 `views/ConfirmDialog.ets`。 */
-  @Local confirmShown: boolean = false;
-  @Local confirmText: string = '';
-  private confirmId: string = '';
   /** 撤销目标：规范化之后的文本。 */
   private undoText: string = '';
   /** 列表控制器：左滑动作点完要收起已展开的条目，靠它 `closeAllSwipeActions()`（`Scroller` 没有这个方法，用 `ListScroller`）。 */
@@ -181,14 +177,18 @@ export struct KeywordsPage {
   }
 
   /**
-   * 删除确认（设计 §8「删除确认」/ A37）：确认层用共用的 `views/ConfirmDialog.ets`——确认钮红底白字、
-   * 取消钮中性。标题点明对象（`keyword_delete_confirm`「删除关键词」，与作者页 `author_delete_confirm` 同形），
-   * 正文是这个关键词的原文；点确认才真的删。
+   * 删除确认（设计 §8「删除确认」/ A37）：走系统默认弹窗（共用 `views/ConfirmDialog.ets` 的 `showConfirmDialog`）——
+   * 确认钮红字、取消钮系统默认色。标题点明对象（`keyword_delete_confirm`「删除关键词」，与作者页
+   * `author_delete_confirm` 同形），正文是这个关键词的原文；点确认才真的删。
    */
   private confirmRemove(item: KeywordRule): void {
-    this.confirmId = item.id;
-    this.confirmText = item.text;
-    this.confirmShown = true;
+    showConfirmDialog(this.getUIContext(), {
+      title: $r('app.string.keyword_delete_confirm'),
+      message: item.text,
+      onConfirm: () => {
+        this.remove(item.id);
+      }
+    });
   }
 
   @Builder
@@ -413,19 +413,6 @@ export struct KeywordsPage {
           }
         })
       }
-      // 删除确认层（设计 §8 / D48）：四条删除确认共用它，盖在本页之上
-      ConfirmDialog({
-        shown: this.confirmShown,
-        title: $r('app.string.keyword_delete_confirm'),
-        message: this.confirmText,
-        onConfirm: () => {
-          this.confirmShown = false;
-          this.remove(this.confirmId);
-        },
-        onCancel: () => {
-          this.confirmShown = false;
-        }
-      })
     }
     .width('100%')
     .height('100%')
