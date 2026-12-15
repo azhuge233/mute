@@ -8,6 +8,7 @@ import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { matchAuthor, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
 import { showConfirmDialog } from '../ConfirmDialog';
+import { EmptyNotice } from '../EmptyNotice';
 import { showToast } from '../Toast';
 import { UndoBar } from '../UndoBar';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
@@ -104,22 +105,6 @@ export struct AuthorsPage {
       }
     }
     return out;
-  }
-
-  @Builder
-  searchEmptyOverlay() {
-    Column() {
-      Text($r('app.string.search_author_empty'))
-        .fontSize(FONT_BODY)
-        .fontColor($r('app.color.loading_text'))
-        .width('100%')
-        .textAlign(TextAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .padding({ left: PADDING_H, right: PADDING_H })
-    .hitTestBehavior(HitTestMode.None)
   }
 
   private closeSwipe(): void {
@@ -376,22 +361,6 @@ export struct AuthorsPage {
     }
   }
 
-  @Builder
-  emptyOverlay() {
-    Column() {
-      Text($r('app.string.settings_authors_empty'))
-        .fontSize(FONT_BODY)
-        .fontColor($r('app.color.loading_text'))
-        .width('100%')
-        .textAlign(TextAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .padding({ left: PADDING_H, right: PADDING_H })
-    .hitTestBehavior(HitTestMode.None)
-  }
-
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       List({ space: GAP, scroller: this.scroller }) {
@@ -439,9 +408,9 @@ export struct AuthorsPage {
       })
 
       if (this.store.authors.length === 0) {
-        this.emptyOverlay()
+        EmptyNotice({ text: $r('app.string.settings_authors_empty') })
       } else if (this.search.active && this.visible().length === 0) {
-        this.searchEmptyOverlay()
+        EmptyNotice({ text: $r('app.string.search_author_empty') })
       }
 
       if (this.undoVisible) {

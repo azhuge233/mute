@@ -5,6 +5,7 @@ import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { matchKeyword, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
 import { showConfirmDialog } from '../ConfirmDialog';
+import { EmptyNotice } from '../EmptyNotice';
 import { showToast } from '../Toast';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
@@ -63,7 +64,7 @@ export struct ComboKeywordsPage {
   private scroller: ListScroller = new ListScroller();
 
   private combo(): ComboRule | undefined {
-    return this.store.comboOf(this.uid);
+    return this.store.combo.comboOf(this.uid);
   }
 
   private words(): ComboKeyword[] {
@@ -93,7 +94,7 @@ export struct ComboKeywordsPage {
       showToast(this.getUIContext(), $r('app.string.combo_keyword_too_long'));
       return;
     }
-    const outcome: ComboAddOutcome = this.store.addComboKeyword(this.uid, rule.nickname, this.input);
+    const outcome: ComboAddOutcome = this.store.combo.addComboKeyword(this.uid, rule.nickname, this.input);
     const message: Resource | undefined = wordMessage(outcome.change);
     if (message !== undefined) {
       showToast(this.getUIContext(), message);
@@ -160,7 +161,7 @@ export struct ComboKeywordsPage {
     const next: string = this.editText;
     this.editingText = '';
     this.editText = '';
-    const change: RuleChange = this.store.updateComboKeyword(this.uid, text, next);
+    const change: RuleChange = this.store.combo.updateComboKeyword(this.uid, text, next);
     const message: Resource | undefined = wordMessage(change);
     if (message !== undefined) {
       showToast(this.getUIContext(), message);
@@ -170,7 +171,7 @@ export struct ComboKeywordsPage {
   }
 
   private setEnabled(text: string, isOn: boolean): void {
-    const change: RuleChange = this.store.setComboKeywordEnabled(this.uid, text, isOn);
+    const change: RuleChange = this.store.combo.setComboKeywordEnabled(this.uid, text, isOn);
     const message: Resource | undefined = wordMessage(change);
     if (message !== undefined) {
       showToast(this.getUIContext(), message);
@@ -180,7 +181,7 @@ export struct ComboKeywordsPage {
   }
 
   private remove(text: string): void {
-    const change: RuleChange = this.store.removeComboKeyword(this.uid, text);
+    const change: RuleChange = this.store.combo.removeComboKeyword(this.uid, text);
     const message: Resource | undefined = wordMessage(change);
     if (message !== undefined) {
       showToast(this.getUIContext(), message);
@@ -311,22 +312,6 @@ export struct ComboKeywordsPage {
   }
 
   @Builder
-  emptyOverlay() {
-    Column() {
-      Text($r('app.string.combo_keywords_empty'))
-        .fontSize(FONT_BODY)
-        .fontColor($r('app.color.loading_text'))
-        .width('100%')
-        .textAlign(TextAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .padding({ left: PADDING_H, right: PADDING_H })
-    .hitTestBehavior(HitTestMode.None)
-  }
-
-  @Builder
   addBlock() {
     Column({ space: GAP }) {
       Text($r('app.string.combo_keyword_add_title'))
@@ -353,22 +338,6 @@ export struct ComboKeywordsPage {
     }
     .width('100%')
     .padding({ bottom: HEADER_GAP })
-  }
-
-  @Builder
-  searchEmptyOverlay() {
-    Column() {
-      Text($r('app.string.search_combo_keyword_empty'))
-        .fontSize(FONT_BODY)
-        .fontColor($r('app.color.loading_text'))
-        .width('100%')
-        .textAlign(TextAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .padding({ left: PADDING_H, right: PADDING_H })
-    .hitTestBehavior(HitTestMode.None)
   }
 
   build() {
@@ -422,9 +391,9 @@ export struct ComboKeywordsPage {
       })
 
       if (this.words().length === 0) {
-        this.emptyOverlay()
+        EmptyNotice({ text: $r('app.string.combo_keywords_empty') })
       } else if (this.search.active && this.visibleWords().length === 0) {
-        this.searchEmptyOverlay()
+        EmptyNotice({ text: $r('app.string.search_combo_keyword_empty') })
       }
 
     }

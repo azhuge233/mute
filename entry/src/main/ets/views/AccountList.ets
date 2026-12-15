@@ -3,6 +3,7 @@ import { AccountViewState } from '../account/AccountViewState';
 import { FONT_BODY, FONT_HINT } from '../theme/TypeScale';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from './CircleAction';
 import { showConfirmDialog } from './ConfirmDialog';
+import { EmptyNotice } from './EmptyNotice';
 import { ExpiredBanner } from './MuteBanner';
 import { PADDING_H, ROW_HEIGHT } from './settings/SettingsRow';
 import { Haptics } from './Haptics';
@@ -235,17 +236,7 @@ export struct AccountList {
   listBlock() {
     if (this.state.accounts.length === 0) {
       // 空表也要吃掉剩余高度：否则 `Column` 从顶部排，底部按钮会缩在上方（设计 §2.7.4）
-      Column() {
-        Text($r('app.string.account_empty'))
-          .fontSize(FONT_BODY)
-          .fontColor($r('app.color.loading_text'))
-          .width('100%')
-          .textAlign(TextAlign.Center)
-          .padding({ left: PADDING_H, right: PADDING_H })
-      }
-      .width('100%')
-      .layoutWeight(1)
-      .justifyContent(FlexAlign.Center)
+      EmptyNotice({ text: $r('app.string.account_empty'), fillRemainder: true })
     } else {
       List({ space: GAP, scroller: this.scroller }) {
         // 键里带 `name` 与当前标记：`ForEach` 对同键子节点不重建，改名或切换后文本 / 高亮要跟着变。

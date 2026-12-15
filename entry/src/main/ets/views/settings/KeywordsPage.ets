@@ -4,6 +4,7 @@ import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
 import { showConfirmDialog } from '../ConfirmDialog';
+import { EmptyNotice } from '../EmptyNotice';
 import { showToast } from '../Toast';
 import { UndoBar } from '../UndoBar';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
@@ -314,38 +315,6 @@ export struct KeywordsPage {
     .width('100%')
   }
 
-  @Builder
-  emptyOverlay() {
-    Column() {
-      Text($r('app.string.settings_keywords_empty'))
-        .fontSize(FONT_BODY)
-        .fontColor($r('app.color.loading_text'))
-        .width('100%')
-        .textAlign(TextAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .padding({ left: PADDING_H, right: PADDING_H })
-    .hitTestBehavior(HitTestMode.None)
-  }
-
-  @Builder
-  searchEmptyOverlay() {
-    Column() {
-      Text($r('app.string.search_keyword_empty'))
-        .fontSize(FONT_BODY)
-        .fontColor($r('app.color.loading_text'))
-        .width('100%')
-        .textAlign(TextAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .padding({ left: PADDING_H, right: PADDING_H })
-    .hitTestBehavior(HitTestMode.None)
-  }
-
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       List({ space: GAP, scroller: this.scroller }) {
@@ -396,9 +365,9 @@ export struct KeywordsPage {
       })
 
       if (this.store.keywords.length === 0) {
-        this.emptyOverlay()
+        EmptyNotice({ text: $r('app.string.settings_keywords_empty') })
       } else if (this.search.active && this.visible().length === 0) {
-        this.searchEmptyOverlay()
+        EmptyNotice({ text: $r('app.string.search_keyword_empty') })
       }
 
       if (this.undoVisible) {

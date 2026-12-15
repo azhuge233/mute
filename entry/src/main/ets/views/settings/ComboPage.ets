@@ -5,6 +5,7 @@ import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { matchAuthor, RuleSearchBar, RuleSearchState } from './RuleSearch';
 import { CircleAction, SWIPE_EDGE, SWIPE_END, SWIPE_GAP } from '../CircleAction';
 import { showConfirmDialog } from '../ConfirmDialog';
+import { EmptyNotice } from '../EmptyNotice';
 import { showToast } from '../Toast';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
@@ -87,22 +88,6 @@ export struct ComboPage {
     return out;
   }
 
-  @Builder
-  searchEmptyOverlay() {
-    Column() {
-      Text($r('app.string.search_combo_empty'))
-        .fontSize(FONT_BODY)
-        .fontColor($r('app.color.loading_text'))
-        .width('100%')
-        .textAlign(TextAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .padding({ left: PADDING_H, right: PADDING_H })
-    .hitTestBehavior(HitTestMode.None)
-  }
-
   private closeSwipe(): void {
     try {
       this.scroller.closeAllSwipeActions();
@@ -121,7 +106,7 @@ export struct ComboPage {
     const text: string = this.editText;
     this.editingUid = '';
     this.editText = '';
-    const change: RuleChange = this.store.renameCombo(uid, text);
+    const change: RuleChange = this.store.combo.renameCombo(uid, text);
     const message: Resource | undefined = comboMessage(change);
     if (message !== undefined) {
       showToast(this.getUIContext(), message);
@@ -131,7 +116,7 @@ export struct ComboPage {
   }
 
   private remove(uid: string): void {
-    const change: RuleChange = this.store.removeCombo(uid);
+    const change: RuleChange = this.store.combo.removeCombo(uid);
     const message: Resource | undefined = comboMessage(change);
     if (message !== undefined) {
       showToast(this.getUIContext(), message);
@@ -141,7 +126,7 @@ export struct ComboPage {
   }
 
   private setEnabled(uid: string, isOn: boolean): void {
-    const change: RuleChange = this.store.setComboEnabled(uid, isOn);
+    const change: RuleChange = this.store.combo.setComboEnabled(uid, isOn);
     const message: Resource | undefined = comboMessage(change);
     if (message !== undefined) {
       showToast(this.getUIContext(), message);
@@ -156,7 +141,7 @@ export struct ComboPage {
    * 确认框要写的是此刻真实会删掉的数量。
    */
   private confirmRemove(item: ComboRule): void {
-    const current: ComboRule | undefined = this.store.comboOf(item.uid);
+    const current: ComboRule | undefined = this.store.combo.comboOf(item.uid);
     const name: string = comboLabel(current !== undefined ? current : item);
     const count: number = current !== undefined ? current.keywords.length : 0;
     showConfirmDialog(this.getUIContext(), {
@@ -272,22 +257,6 @@ export struct ComboPage {
     }
   }
 
-  @Builder
-  emptyOverlay() {
-    Column() {
-      Text($r('app.string.combo_empty'))
-        .fontSize(FONT_BODY)
-        .fontColor($r('app.color.loading_text'))
-        .width('100%')
-        .textAlign(TextAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .padding({ left: PADDING_H, right: PADDING_H })
-    .hitTestBehavior(HitTestMode.None)
-  }
-
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       List({ space: GAP, scroller: this.scroller }) {
@@ -330,9 +299,9 @@ export struct ComboPage {
       })
 
       if (this.store.combos.length === 0) {
-        this.emptyOverlay()
+        EmptyNotice({ text: $r('app.string.combo_empty') })
       } else if (this.search.active && this.visible().length === 0) {
-        this.searchEmptyOverlay()
+        EmptyNotice({ text: $r('app.string.search_combo_empty') })
       }
 
     }

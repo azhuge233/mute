@@ -311,7 +311,7 @@ export class LongPressActions {
       this.toast(ui, $r('app.string.toast_rules_not_loaded'));
       return { added: '', editor: '', created: false };
     }
-    const result: ComboAddOutcome = store.addComboKeyword(uid, name, text);
+    const result: ComboAddOutcome = store.combo.addComboKeyword(uid, name, text);
     if (result.change === RuleChange.EMPTY) {
       this.toast(ui, $r('app.string.combo_keyword_empty'));
       return { added: '', editor: '', created: false };
@@ -359,7 +359,7 @@ export class LongPressActions {
       this.toast(ui, $r('app.string.toast_rules_not_loaded'));
       return;
     }
-    this.reportUndo(ui, created ? store.removeCombo(uid) : store.removeComboKeyword(uid, text));
+    this.reportUndo(ui, created ? store.combo.removeCombo(uid) : store.combo.removeComboKeyword(uid, text));
   }
 
   /** 撤销失败要分清是「条目已不在」还是「写不进盘」：两件事的处置不同。 */

@@ -1,6 +1,5 @@
 import {
   AuthorRule,
-  ComboKeyword,
   ComboRule,
   defaultSettings,
   isDigits,
@@ -11,71 +10,11 @@ import {
   RuleData
 } from '../data/RuleData';
 import { ExportSettings } from '../data/Transfer';
+import { ComboMerge, ComboStore } from './ComboStore';
+import { ApplyAuthor, ApplyCombo, ApplyConfig, MergeWrite, RuleChange, RulesWrite } from './RuleTypes';
 
-/** 规则增删改的结果：界面据此给提示，不把失败当成功记账（设计 §7 的错误类）。 */
-export enum RuleChange {
-  OK = 0,
-  EMPTY = 1,
-  DUP = 2,
-  PARSE_FAILED = 3,
-  WRITE_FAILED = 4,
-  NOT_FOUND = 5,
-  /** 入参本身不合法（如三模式收到不认识的值）：既不落盘，也不是写失败。 */
-  INVALID = 6
-}
-
-/**
- * 三张规则表一次写盘的结果（清空 / 导入覆盖 / 导入合并）：
- * `ok` = 三张都写成；`touched` = 至少一处写成，也就是盘上已经变了。
- *
- * 两个值必须分开：一处失败时界面既不能谎称「保存失败」（另一半已经落地），
- * 也不能不推配置（盘上变了而页面还按旧规则隐藏）。
- */
-export interface RulesWrite {
-  ok: boolean;
-  touched: boolean;
-}
-
-/** 导入合并的结果：`added` 只在 `ok` 为真时才有意义。 */
-export interface MergeWrite {
-  ok: boolean;
-  touched: boolean;
-  added: number;
-}
-
-/**
- * 推给页面的组合规则一条（设计 §2.12.2）：只带启用的组合与启用的词。
- * `name` 是保存的昵称，空则 uid——条带直接写它，页面侧不再回读任何昵称。
- */
-export interface ApplyCombo {
-  uid: string;
-  name: string;
-  keywords: string[];
-}
-
-/** 作者载荷的一项（设计 §2.3 / D79）：`name` 是添加时保存的昵称，空则填 uid。 */
-export interface ApplyAuthor {
-  uid: string;
-  name: string;
-}
-
-/** `window.__mute.applyConfig(json)` 的载荷（设计 §2.2 / §2.12.2）：开关、两张规则表、组合表、主题。 */
-export interface ApplyConfig {
-  /** 与设计 §2.3 的 core 契约同名：`judge` 读的就是这个字段。 */
-  filterEnabled: boolean;
-  keywords: string[];
-  authors: ApplyAuthor[];
-  combos: ApplyCombo[];
-  colorMode: string;
-}
-
-/** 组合词添加的结果（设计 §2.12.5）：`created` 决定撤销删整条还是只删该词。 */
-export interface ComboAddOutcome {
-  change: RuleChange;
-  /** 规范化后的词；被拒绝时为空串（`DUP` 时带原词，供调用方判重提示）。 */
-  text: string;
-  created: boolean;
-}
+/** 规则结果类型与载荷形状在 `store/RuleTypes.ets`；这里一并转出，调用方仍只认本文件。 */
+export { ApplyAuthor, ApplyCombo, ApplyConfig, ComboAddOutcome, MergeWrite, RuleChange, RulesWrite } from './RuleTypes';
 
 let idSeed: number = 0;
 
@@ -108,9 +47,19 @@ export class MuteStore {
   @Trace systemDark: boolean = false;
 
   private data: RuleData;
+  /** 组合表读写拆到 `store/ComboStore.ets`；内存副本仍是本类的 `@Trace combos`。 */
+  readonly combo: ComboStore;
 
   constructor(data: RuleData) {
     this.data = data;
+    this.combo = new ComboStore(data,
+      () => this.combos,
+      (next: ComboRule[]) => {
+        this.combos = next;
+      },
+      () => {
+        this.reload();
+      });
     this.reload();
   }
 
@@ -405,249 +354,6 @@ export class MuteStore {
     return RuleChange.OK;
   }
 
-  // ---- 组合屏蔽（需求 F14 / 设计 §2.12）----
-
-  private comboIndex(uid: string): number {
-    for (let i = 0; i < this.combos.length; i++) {
-      if (this.combos[i].uid === uid) {
-        return i;
-      }
-    }
-    return -1;
-  }
-
-  /** 组合关键字页按 uid 取那一条；页面进入时找不到（被别处删了）返回 undefined。 */
-  comboOf(uid: string): ComboRule | undefined {
-    const index: number = this.comboIndex(uid);
-    return index >= 0 ? this.combos[index] : undefined;
-  }
-
-  /**
-   * 加一个组合词（设计 §2.12.5）：两条长按入口共用这一处。
-   *
-   * - 已有该 uid 的组合 → 按文本判重（同一作者内），追加到词表尾部；
-   * - 没有 → 新建整条（带添加时保存的昵称）。`name` 由调用方先 `readAuthorNickname`，读不到传 uid。
-   * `created` 回给撤销条：新建的撤销删整条，追加的只删该词。
-   */
-  addComboKeyword(uid: string, name: string, raw: string): ComboAddOutcome {
-    const clean: string = uid.trim();
-    if (!isDigits(clean)) {
-      return { change: RuleChange.PARSE_FAILED, text: '', created: false };
-    }
-    const text: string = normalizeKeyword(raw);
-    if (text.length === 0) {
-      return { change: RuleChange.EMPTY, text: '', created: false };
-    }
-    const index: number = this.comboIndex(clean);
-    const next: ComboRule[] = this.combos.slice();
-    if (index >= 0) {
-      const rule: ComboRule = next[index];
-      for (let i = 0; i < rule.keywords.length; i++) {
-        if (rule.keywords[i].text === text) {
-          return { change: RuleChange.DUP, text: text, created: false };
-        }
-      }
-      const words: ComboKeyword[] = rule.keywords.slice();
-      words.push({ text: text, enabled: true });
-      next[index] = { uid: rule.uid, nickname: rule.nickname, enabled: rule.enabled, keywords: words,
-        createdAt: rule.createdAt };
-      if (!this.data.saveCombos(next)) {
-        this.reload();
-        return { change: RuleChange.WRITE_FAILED, text: text, created: false };
-      }
-      this.combos = next;
-      return { change: RuleChange.OK, text: text, created: false };
-    }
-    const nickname: string = name.trim();
-    const rule: ComboRule = {
-      uid: clean,
-      nickname: nickname.length > 0 ? nickname : clean,
-      enabled: true,
-      keywords: [{ text: text, enabled: true }],
-      createdAt: Date.now()
-    };
-    next.push(rule);
-    if (!this.data.saveCombos(next)) {
-      this.reload();
-      return { change: RuleChange.WRITE_FAILED, text: text, created: false };
-    }
-    this.combos = next;
-    return { change: RuleChange.OK, text: text, created: true };
-  }
-
-  /** 作者层开关（设计 §2.12.4）：关掉后整组不生效，词层开关置灰。 */
-  setComboEnabled(uid: string, enabled: boolean): RuleChange {
-    const next: ComboRule[] = this.combos.slice();
-    let found: boolean = false;
-    for (let i = 0; i < next.length; i++) {
-      if (next[i].uid === uid) {
-        next[i] = { uid: uid, nickname: next[i].nickname, enabled: enabled, keywords: next[i].keywords,
-          createdAt: next[i].createdAt };
-        found = true;
-      }
-    }
-    if (!found) {
-      this.reload();
-      return RuleChange.NOT_FOUND;
-    }
-    if (!this.data.saveCombos(next)) {
-      this.reload();
-      return RuleChange.WRITE_FAILED;
-    }
-    this.combos = next;
-    return RuleChange.OK;
-  }
-
-  /** 整条删除（作者层删除）：确认框写明同时删掉的关键字个数。 */
-  removeCombo(uid: string): RuleChange {
-    const next: ComboRule[] = [];
-    for (let i = 0; i < this.combos.length; i++) {
-      if (this.combos[i].uid !== uid) {
-        next.push(this.combos[i]);
-      }
-    }
-    if (next.length === this.combos.length) {
-      this.reload();
-      return RuleChange.NOT_FOUND;
-    }
-    if (!this.data.saveCombos(next)) {
-      this.reload();
-      return RuleChange.WRITE_FAILED;
-    }
-    this.combos = next;
-    return RuleChange.OK;
-  }
-
-  /**
-   * 组合作者改名（A52 / 设计 §2.12.6）：只改昵称，不动 uid；保存空串 = 清空，列表与条带退回 uid。
-   * 添加时保存的昵称只被这一处改（导入、滚动、站点重渲染都不回写）。
-   */
-  renameCombo(uid: string, raw: string): RuleChange {
-    const next: ComboRule[] = this.combos.slice();
-    let found: boolean = false;
-    for (let i = 0; i < next.length; i++) {
-      if (next[i].uid === uid) {
-        next[i] = { uid: uid, nickname: raw.trim(), enabled: next[i].enabled, keywords: next[i].keywords,
-          createdAt: next[i].createdAt };
-        found = true;
-      }
-    }
-    if (!found) {
-      this.reload();
-      return RuleChange.NOT_FOUND;
-    }
-    if (!this.data.saveCombos(next)) {
-      this.reload();
-      return RuleChange.WRITE_FAILED;
-    }
-    this.combos = next;
-    return RuleChange.OK;
-  }
-
-  /** 组合词层开关（设计 §2.12.4）：只影响该词。 */
-  setComboKeywordEnabled(uid: string, text: string, enabled: boolean): RuleChange {
-    const next: ComboRule[] = this.combos.slice();
-    let found: boolean = false;
-    for (let i = 0; i < next.length; i++) {
-      if (next[i].uid !== uid) {
-        continue;
-      }
-      const words: ComboKeyword[] = [];
-      for (let j = 0; j < next[i].keywords.length; j++) {
-        const word: ComboKeyword = next[i].keywords[j];
-        if (word.text === text) {
-          words.push({ text: text, enabled: enabled });
-          found = true;
-        } else {
-          words.push(word);
-        }
-      }
-      next[i] = { uid: uid, nickname: next[i].nickname, enabled: next[i].enabled, keywords: words,
-        createdAt: next[i].createdAt };
-    }
-    if (!found) {
-      this.reload();
-      return RuleChange.NOT_FOUND;
-    }
-    if (!this.data.saveCombos(next)) {
-      this.reload();
-      return RuleChange.WRITE_FAILED;
-    }
-    this.combos = next;
-    return RuleChange.OK;
-  }
-
-  /** 组合词编辑：改成规范化后的文本；与同组其他词重名拒绝，与自己相同不算重复。 */
-  updateComboKeyword(uid: string, text: string, raw: string): RuleChange {
-    const nextText: string = normalizeKeyword(raw);
-    if (nextText.length === 0) {
-      return RuleChange.EMPTY;
-    }
-    const next: ComboRule[] = this.combos.slice();
-    let found: boolean = false;
-    const index: number = this.comboIndex(uid);
-    if (index < 0) {
-      this.reload();
-      return RuleChange.NOT_FOUND;
-    }
-    const words: ComboKeyword[] = [];
-    for (let j = 0; j < next[index].keywords.length; j++) {
-      const word: ComboKeyword = next[index].keywords[j];
-      if (word.text === text) {
-        words.push({ text: nextText, enabled: word.enabled });
-        found = true;
-      } else {
-        if (word.text === nextText) {
-          return RuleChange.DUP;
-        }
-        words.push(word);
-      }
-    }
-    if (!found) {
-      this.reload();
-      return RuleChange.NOT_FOUND;
-    }
-    next[index] = { uid: uid, nickname: next[index].nickname, enabled: next[index].enabled, keywords: words,
-      createdAt: next[index].createdAt };
-    if (!this.data.saveCombos(next)) {
-      this.reload();
-      return RuleChange.WRITE_FAILED;
-    }
-    this.combos = next;
-    return RuleChange.OK;
-  }
-
-  /** 组合词删除：只删该词（设计 §2.12.5 的撤销口径同一条）；最后一条删空也不连带删作者层。 */
-  removeComboKeyword(uid: string, text: string): RuleChange {
-    const index: number = this.comboIndex(uid);
-    if (index < 0) {
-      this.reload();
-      return RuleChange.NOT_FOUND;
-    }
-    const next: ComboRule[] = this.combos.slice();
-    const words: ComboKeyword[] = [];
-    let found: boolean = false;
-    for (let j = 0; j < next[index].keywords.length; j++) {
-      if (next[index].keywords[j].text === text) {
-        found = true;
-      } else {
-        words.push(next[index].keywords[j]);
-      }
-    }
-    if (!found) {
-      this.reload();
-      return RuleChange.NOT_FOUND;
-    }
-    next[index] = { uid: uid, nickname: next[index].nickname, enabled: next[index].enabled, keywords: words,
-      createdAt: next[index].createdAt };
-    if (!this.data.saveCombos(next)) {
-      this.reload();
-      return RuleChange.WRITE_FAILED;
-    }
-    this.combos = next;
-    return RuleChange.OK;
-  }
-
   // ---- 清空与导入（需求 F6 / F9）----
 
   /**
@@ -708,46 +414,13 @@ export class MuteStore {
         added++;
       }
     }
-    const nextCombos: ComboRule[] = this.combos.slice();
-    for (let i = 0; i < combos.length; i++) {
-      let index: number = -1;
-      for (let j = 0; j < nextCombos.length; j++) {
-        if (nextCombos[j].uid === combos[i].uid) {
-          index = j;
-        }
-      }
-      if (index < 0) {
-        const copied: ComboKeyword[] = [];
-        for (let k = 0; k < combos[i].keywords.length; k++) {
-          copied.push({ text: combos[i].keywords[k].text, enabled: combos[i].keywords[k].enabled });
-        }
-        nextCombos.push({ uid: combos[i].uid, nickname: combos[i].nickname, enabled: combos[i].enabled,
-          keywords: copied, createdAt: combos[i].createdAt });
-        added++;
-      } else {
-        const rule: ComboRule = nextCombos[index];
-        const words: ComboKeyword[] = rule.keywords.slice();
-        for (let k = 0; k < combos[i].keywords.length; k++) {
-          let dup: boolean = false;
-          for (let m = 0; m < words.length; m++) {
-            if (words[m].text === combos[i].keywords[k].text) {
-              dup = true;
-            }
-          }
-          if (!dup) {
-            words.push({ text: combos[i].keywords[k].text, enabled: combos[i].keywords[k].enabled });
-            added++;
-          }
-        }
-        nextCombos[index] = { uid: rule.uid, nickname: rule.nickname, enabled: rule.enabled, keywords: words,
-          createdAt: rule.createdAt };
-      }
-    }
+    const merged: ComboMerge = this.combo.mergeIncoming(combos);
     const okKeywords: boolean = this.data.saveKeywords(nextKeywords);
     const okAuthors: boolean = this.data.saveAuthors(nextAuthors);
-    const okCombos: boolean = this.data.saveCombos(nextCombos);
+    const okCombos: boolean = this.data.saveCombos(merged.next);
     this.reload();
-    return { ok: okKeywords && okAuthors && okCombos, touched: okKeywords || okAuthors || okCombos, added: added };
+    return { ok: okKeywords && okAuthors && okCombos, touched: okKeywords || okAuthors || okCombos,
+      added: added + merged.added };
   }
 
   // ---- 推给页面（设计 §2.2 / §2.7）----
@@ -760,7 +433,7 @@ export class MuteStore {
   config(): ApplyConfig {
     const keywords: string[] = [];
     const authors: ApplyAuthor[] = [];
-    const combos: ApplyCombo[] = [];
+    let combos: ApplyCombo[] = [];
     if (this.settings.filterEnabled) {
       for (let i = 0; i < this.keywords.length; i++) {
         if (this.keywords[i].enabled) {
@@ -773,19 +446,7 @@ export class MuteStore {
           authors.push({ uid: this.authors[i].uid, name: saved.length > 0 ? saved : this.authors[i].uid });
         }
       }
-      for (let i = 0; i < this.combos.length; i++) {
-        const rule: ComboRule = this.combos[i];
-        if (!rule.enabled) {
-          continue;
-        }
-        const words: string[] = [];
-        for (let j = 0; j < rule.keywords.length; j++) {
-          if (rule.keywords[j].enabled) {
-            words.push(rule.keywords[j].text);
-          }
-        }
-        combos.push({ uid: rule.uid, name: rule.nickname.length > 0 ? rule.nickname : rule.uid, keywords: words });
-      }
+      combos = this.combo.applyPayload();
     }
     return {
       filterEnabled: this.settings.filterEnabled,
