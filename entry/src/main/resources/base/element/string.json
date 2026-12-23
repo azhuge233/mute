@@ -623,6 +623,22 @@
     {
       "name": "title_refresh",
       "value": "刷新"
+    },
+    {
+      "name": "statement_body",
+      "value": "MUTE 的初衷是个人自用。作者与任何第三方应用商店、分发平台均无合作。\nMUTE 唯一的源码与反馈渠道是公开仓库 https://github.com/azhuge233/mute 。\n遇到问题或有建议，推荐优先到该仓库的 Issues 反馈。"
+    },
+    {
+      "name": "statement_dialog_ok",
+      "value": "我知道了"
+    },
+    {
+      "name": "settings_about_repo_label",
+      "value": "开源仓库"
+    },
+    {
+      "name": "settings_about_repo_value",
+      "value": "https://github.com/azhuge233/mute"
     }
   ]
 }

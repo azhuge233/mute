@@ -15,6 +15,7 @@ const KEY_SETTINGS: string = 'mute.settings';
 const KEY_KEYWORDS: string = 'mute.keywords';
 const KEY_AUTHORS: string = 'mute.authors';
 const KEY_COMBOS: string = 'mute.combos';
+const KEY_STATEMENT: string = 'mute.statement';
 
 /** 三模式的取值（设计 §2.6）；存进 `mute.settings` 的 `colorMode` 就是这三个串。 */
 export const COLOR_MODE_AUTO: string = 'auto';
@@ -418,7 +419,7 @@ function parseCombos(raw: string): ComboRule[] {
 }
 
 /**
- * 规则与设置的盘上读写（设计 §2.4 / §2.7 / §2.12.1）：只碰 preferences 的四个键。
+ * 规则与设置的盘上读写（设计 §2.4 / §2.7 / §2.12.1）：只碰 preferences 的五个键（规则四个 + 声明一个，键表见设计 §2.4）。
  *
  * 规范化、判重、作者输入解析是纯函数，放在本文件顶上；内存副本与「先落盘再改内存」的顺序
  * 在 `store/MuteStore.ets`。拆两个文件是为了守住设计 §5.3 的单文件 ≤500 行判据，不是新的一层。
@@ -511,5 +512,17 @@ export class RuleData {
 
   saveCombos(list: ComboRule[]): boolean {
     return this.write(KEY_COMBOS, JSON.stringify(list));
+  }
+
+  /**
+   * 分发声明弹窗的关闭记录（需求 F17 / 设计 §2.7.9，批 #73）：存关闭时的 versionName。
+   * 缺失或 ≠ 当前 versionName = 该弹（首启 / 升级）；相等 = 同版本不再弹。卸载重装清掉本键、自然再弹。
+   */
+  loadStatementDismissed(): string {
+    return this.read(KEY_STATEMENT, '');
+  }
+
+  saveStatementDismissed(version: string): boolean {
+    return this.write(KEY_STATEMENT, version);
   }
 }

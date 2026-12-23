@@ -490,4 +490,16 @@ export class MuteStore {
     const s: MuteSettings = this.settings;
     return { filterEnabled: s.filterEnabled, colorMode: s.colorMode, forceWebDark: s.forceWebDark };
   }
+
+  // ---- 分发声明（需求 F17 / 设计 §2.7.9，批 #73）----
+
+  /** 该不该弹声明弹窗：盘上的关闭记录缺失或 ≠ 当前 versionName（首启与升级都算该弹）。 */
+  statementDialogPending(version: string): boolean {
+    return this.data.loadStatementDismissed() !== version;
+  }
+
+  /** 关闭弹窗后落盘当前 versionName：同版本不再弹（升级或卸载重装才再弹）。 */
+  dismissStatement(version: string): boolean {
+    return this.data.saveStatementDismissed(version);
+  }
 }

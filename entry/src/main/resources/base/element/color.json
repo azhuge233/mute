@@ -39,6 +39,10 @@
     {
       "name": "row_active_bg",
       "value": "#F0F1F3"
+    },
+    {
+      "name": "link_text",
+      "value": "#0A59F7"
     }
   ]
 }

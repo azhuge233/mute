@@ -11,3 +11,7 @@
 export const FONT_PAGE_TITLE: number = 20;
 export const FONT_BODY: number = 15;
 export const FONT_HINT: number = 13;
+/** 正文行高单源（批 #73 / 设计 §2.7.9）：声明常驻块等多行正文用；不让行高在页内各写一个数。 */
+export const LINE_HEIGHT_BODY: number = 22;
+/** 辅助级行高单源（批 #73）：13fp 辅助文字用；与字号三级同文件收口。 */
+export const LINE_HEIGHT_HINT: number = 19;

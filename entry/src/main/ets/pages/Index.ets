@@ -1,5 +1,6 @@
 import { webview } from '@kit.ArkWeb';
-import { display } from '@kit.ArkUI';
+import { bundleManager } from '@kit.AbilityKit';
+import { display, promptAction } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HdsNavigation, HdsNavigationTitleBarOptions, HdsNavigationTitleMode } from '@kit.UIDesignKit';
@@ -102,6 +103,9 @@ struct MuteNavigation {
   private displayListener: Callback<number> = (): void => {
     this.syncZoom();
   };
+  /** 分发声明（需求 F17 / 设计 §2.7.9，批 #73）：当前版本号（启动读一次，与关于页同口径）；弹窗每页面实例至多弹一次。 */
+  private versionName: string = '';
+  private statementShown: boolean = false;
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext();
@@ -144,6 +148,8 @@ struct MuteNavigation {
     display.on('foldStatusChange', this.foldListener);
     display.on('change', this.displayListener);
     this.syncZoom();
+    // 分发声明（需求 F17）：版本号读一次；弹窗判定推迟到页面加载完成后（onPageEnd）
+    this.readVersionName();
   }
 
   aboutToDisappear(): void {
@@ -237,6 +243,52 @@ struct MuteNavigation {
   onPageHide(): void {
     this.pageVisible = false;
     this.sideKey.unsubscribe();
+  }
+
+  /** 读当前版本号（bundle 信息，与关于页同口径）；读失败留空——空着不弹弹窗（宁可晚弹不可误判版本）。 */
+  private readVersionName(): void {
+    try {
+      const info: bundleManager.BundleInfo =
+        bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      this.versionName = info.versionName;
+    } catch (error) {
+      const err = error as BusinessError;
+      hilog.error(DOMAIN, TAG, 'bundle info read failed: %{public}d %{public}s', err.code, err.message);
+    }
+  }
+
+  /**
+   * 分发声明弹窗（需求 F17 / 设计 §2.7.9）：页面加载完成后弹一次（首启或升级后）；
+   * 关闭时把当前版本号落盘，同版本不再弹。每页面实例至多弹一次，重载不重复弹。
+   */
+  private maybeShowStatement(): void {
+    const store: MuteStore | undefined = this.store;
+    if (this.statementShown || store === undefined || this.versionName.length === 0) {
+      return;
+    }
+    if (!store.statementDialogPending(this.versionName)) {
+      return;
+    }
+    this.statementShown = true;
+    this.getUIContext().getPromptAction().showDialog({
+      message: $r('app.string.statement_body'),
+      buttons: [{
+        text: $r('app.string.statement_dialog_ok'),
+        color: $r('sys.color.ohos_id_color_text_primary_activated')
+      }]
+    })
+      .then((result: promptAction.ShowDialogSuccessResponse) => {
+        // 关闭时落盘当前版本号（批 #73 / 需求 F17）：同版本不再弹
+        if (result.index === 0) {
+          // 落盘失败不吞（设计 §2.7.6 口径）：记错误码，失败可观测
+          if (!store.dismissStatement(this.versionName)) {
+            hilog.error(DOMAIN, TAG, 'statement dismiss write failed');
+          }
+        }
+      })
+      .catch((error: BusinessError) => {
+        hilog.error(DOMAIN, TAG, 'statement dialog failed: %{public}d %{public}s', error.code, error.message);
+      });
   }
 
   // ---- 启动看门狗（设计 §2.9 ③④）----
@@ -583,6 +635,8 @@ struct MuteNavigation {
               this.loadFailed = false;
               this.accountActions().handlePageEnd(url);
               this.publish();
+              // 分发声明弹窗（需求 F17）：页面加载完成后才弹，避开装配期
+              this.maybeShowStatement();
             },
             onPageError: (isMainFrame: boolean) => {
               this.handlePageFailed(isMainFrame);

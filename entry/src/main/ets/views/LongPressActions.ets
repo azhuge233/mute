@@ -21,7 +21,7 @@ const KEYWORD_MAX_LENGTH: number = 30;
  * 而 stage 模型的 `wantConstant.Action` 里没有这个成员（只有 `ACTION_SEND_TO_DATA`），
  * 所以只能把串写在这里，不能引一个不存在的枚举。
  */
-const ACTION_VIEW_DATA: string = 'ohos.want.action.viewData';
+export const ACTION_VIEW_DATA: string = 'ohos.want.action.viewData';
 
 /** 截掉查询串与锚点：`/profile/` 链接带 `?user_token=`，进菜单与页内跳转都不需要它（设计 §2.2 第三条边界）。 */
 export function stripQuery(url: string): string {

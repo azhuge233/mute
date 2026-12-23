@@ -2,6 +2,7 @@ import { AccountMeta } from '../../account/AccountService';
 import { AccountViewState } from '../../account/AccountViewState';
 import { CacheService, CacheView } from '../../data/CacheService';
 import { MuteStore } from '../../store/MuteStore';
+import { FONT_HINT, LINE_HEIGHT_HINT } from '../../theme/TypeScale';
 import { EntryRow, PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
 const SECTION_GAP: number = 12;
@@ -97,6 +98,14 @@ export struct SettingsHome {
           this.onOpen(SettingsTarget.ABOUT);
         }
       })
+      // 分发声明常驻正文（需求 F17 / 设计 §2.7.9，批 #73）：跟随末项「关于」之后；
+      // 无标题、辅助级字号与次级色——与入口行标题拉开层级，不喧宾夺主（用户 2026-12-23 反馈）。
+      Text($r('app.string.statement_body'))
+        .fontSize(FONT_HINT)
+        .fontColor($r('app.color.loading_text'))
+        .width('100%')
+        .lineHeight(LINE_HEIGHT_HINT)
+        .margin({ top: 8 })
     }
     .width('100%')
   }
