@@ -29,8 +29,8 @@ function nextId(prefix: string): string {
  * 读写顺序是「先落盘，再改内存副本」：`RuleData` 写失败时按盘重读（`reload()`），界面跟着退回原值，
  * 不出现「界面上有、盘上没有」。账号表与活动账号不在这里，它们属于 `account/AccountMetaStore.ets`。
  *
- * 状态管理 V2：`@ObservedV2` + `@Trace` 五个字段——`settings` / `keywords` / `authors` / `combos`
- * 四个业务字段，加一个不落盘的系统态 `systemDark`。设置页与宿主读同一份，改了界面自己跟着变。
+ * 状态管理 V2：`@ObservedV2` + `@Trace` 六个字段——`settings` / `keywords` / `authors` / `combos`
+ * 四个业务字段，加两个不落盘的系统态 `systemDark` 与 `zoom`（批 #72）。设置页与宿主读同一份，改了界面自己跟着变。
  */
 @ObservedV2
 export class MuteStore {
@@ -45,6 +45,12 @@ export class MuteStore {
    * 由宿主在启动（`ThemeService.apply`）与系统翻色（`ColorModeWatcher` 回调）两处写入。
    */
   @Trace systemDark: boolean = false;
+
+  /**
+   * 整页按比例缩放（批 #72 / 需求 F1 · A58）：**不落盘**——与 `systemDark` 同类系统态：
+   * 由宿主按折叠态与朝向算（折叠设备展开横屏 0.8、其余 1），不是用户偏好。
+   */
+  @Trace zoom: number = 1;
 
   private data: RuleData;
   /** 组合表读写拆到 `store/ComboStore.ets`；内存副本仍是本类的 `@Trace combos`。 */
@@ -453,7 +459,8 @@ export class MuteStore {
       keywords: keywords,
       authors: authors,
       combos: combos,
-      colorMode: this.settings.colorMode
+      colorMode: this.settings.colorMode,
+      zoom: this.zoom
     };
   }
 

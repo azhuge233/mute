@@ -4,6 +4,9 @@
  * 本文件只放常量，引擎主体在 `EngineScript.ets`，两者由 `FilterScript.ets` 按序拼接成一段脚本；
  * 拆三个文件是守设计 §5.3 的单文件 500 行判据——引擎主体一段已贴近该判据，与选择器、拼装放在一起会越过去。
  */
+/** 时间线容器选择器单源（批 #72 评审发现 8）：注入侧 SELECTORS.timeline 与宽列收敛拼串共用这一处。 */
+export const TIMELINE_SELECTOR: string = '.pannelwrap';
+
 export const SELECTORS_SCRIPT: string = `
   var SELECTORS = {
     card: '.card9',
@@ -13,7 +16,7 @@ export const SELECTORS_SCRIPT: string = `
     mention: 'a[href^="/n/"]',
     authorLink: 'a[href^="/profile/"]',
     repostAuthorLink: '.weibo-rp a[href^="/profile/"]',
-    timeline: '.pannelwrap'
+    timeline: '${TIMELINE_SELECTOR}'
   };
 `;
 

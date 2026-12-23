@@ -45,7 +45,7 @@ export interface ApplyAuthor {
   name: string;
 }
 
-/** `window.__mute.applyConfig(json)` 的载荷（设计 §2.2 / §2.12.2）：开关、两张规则表、组合表、主题。 */
+/** `window.__mute.applyConfig(json)` 的载荷（设计 §2.2 / §2.12.2）：开关、两张规则表、组合表、主题、整页缩放（第六项）。 */
 export interface ApplyConfig {
   /** 与设计 §2.3 的 core 契约同名：`judge` 读的就是这个字段。 */
   filterEnabled: boolean;
@@ -53,6 +53,8 @@ export interface ApplyConfig {
   authors: ApplyAuthor[];
   combos: ApplyCombo[];
   colorMode: string;
+  /** 整页按比例缩放（批 #72 / 需求 F1 · A58）：只收 (0, 1] 内的数，其余按 1；原生按折叠态与朝向算，页面经 CSS 变量落。不是用户设置、不落盘。 */
+  zoom: number;
 }
 
 /** 组合词添加的结果（设计 §2.12.5）：`created` 决定撤销删整条还是只删该词。 */

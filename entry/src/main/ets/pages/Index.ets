@@ -1,4 +1,5 @@
 import { webview } from '@kit.ArkWeb';
+import { display } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HdsNavigation, HdsNavigationTitleBarOptions, HdsNavigationTitleMode } from '@kit.UIDesignKit';
@@ -28,6 +29,8 @@ const DOMAIN: number = 0x0001;
 const TAG: string = 'WeiboHN';
 /** 半屏弹层的高度（设计 §2.7.4「弹层是半屏（`SheetSize.MEDIUM`），高度由系统给」）。 */
 const SHEET_HEIGHT: SheetSize = SheetSize.MEDIUM;
+/** 整页缩放系数（批 #72 / 需求 F1 · A58）：折叠设备展开横屏时微博界面按比例缩小的档位。 */
+const WIDE_ZOOM: number = 0.8;
 
 /**
  * MUTE 的 HDS 导航宿主（需求 F1、设计 §2.7.3 / §2.9）：`HdsNavigation` 承载全部页面，标题栏与返回按钮都归 HDS
@@ -92,6 +95,13 @@ struct MuteNavigation {
   @Local store: MuteStore | undefined = undefined;
   /** 状态栏内容色：读不到时保持 undefined，不设该属性、保留平台默认（设计 §2.6）。 */
   @Local barStyle: SystemBarStyle | undefined = undefined;
+  /** 折叠态与朝向两路监听的回调身份：退订要拿同一个引用（批 #72）。 */
+  private foldListener: Callback<display.FoldStatus> = (): void => {
+    this.syncZoom();
+  };
+  private displayListener: Callback<number> = (): void => {
+    this.syncZoom();
+  };
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext();
@@ -130,6 +140,10 @@ struct MuteNavigation {
     // 侧键滑动（设计 §2.7.8）：先查设备是否上报这两个键（开关关着也要知道，否则界面上的开关没有依据）；
     // 查询是异步的，结果落在 `sideKeyState` 上，设置页读的是同一个对象
     void this.sideKey.probe(() => this.sideKeyOn());
+    // 整页缩放（批 #72 / 需求 F1 · A58）：折叠态变化与屏幕旋转两路都重算一次；启动先算一次
+    display.on('foldStatusChange', this.foldListener);
+    display.on('change', this.displayListener);
+    this.syncZoom();
   }
 
   aboutToDisappear(): void {
@@ -139,6 +153,50 @@ struct MuteNavigation {
     // 清前台标志同理，拦住销毁后可能返回的那次异步订阅
     this.pageVisible = false;
     this.sideKey.unsubscribe();
+    display.off('foldStatusChange', this.foldListener);
+    display.off('change', this.displayListener);
+  }
+
+  /**
+   * 整页按比例缩放（批 #72 / 需求 F1 · A58）：折叠设备**展开且横屏**时推 0.8，其余推 1。
+   * 折叠态与朝向每次现读 display；读不到（不可折叠 / 查询抛错）按 1——宁可没缩也不误缩。
+   * 变化才推：`publish()` 三条幂等推送走同一条通道，缩放不是用户设置、不进 store 落盘。
+   */
+  private syncZoom(): boolean {
+    const store: MuteStore | undefined = this.store;
+    if (store === undefined) {
+      return false;
+    }
+    let next: number = 1;
+    let foldable: boolean = false;
+    let fold: number = -1;
+    let w: number = 0;
+    let h: number = 0;
+    try {
+      foldable = display.isFoldable();
+      fold = foldable ? display.getFoldStatus() : -1;
+      const d: display.Display = display.getDefaultDisplaySync();
+      w = d.width;
+      h = d.height;
+      if (foldable && fold === display.FoldStatus.FOLD_STATUS_EXPANDED && w > h) {
+        next = WIDE_ZOOM;
+      }
+    } catch (error) {
+      next = 1;
+    }
+    hilog.info(DOMAIN, TAG, 'zoom sync: foldable=%{public}d fold=%{public}d w=%{public}d h=%{public}d next=%{public}f visible=%{public}d',
+      foldable, fold, w, h, next, this.pageVisible ? 1 : 0);
+    if (store.zoom !== next) {
+      store.zoom = next;
+      // 只在前台推：冷启动时 web 层还没挂上，展开横屏下这一次推送与窗口装配竞态（批 #73 的退出现场）；
+      // 冷启动的首推由 onPageEnd 的 publish 兜底（configJson 带 zoom），热路径在前台、照旧即推。
+      // 返回值告诉调用方这一次推没推：onPageShow 靠它避免回前台双推（评审第 2 轮发现 13）。
+      if (this.pageVisible) {
+        this.publish();
+        return true;
+      }
+    }
+    return false;
   }
 
   // ---- 侧键滑动（设计 §2.7.8 / 需求 F13）----
@@ -160,10 +218,19 @@ struct MuteNavigation {
     }
   }
 
-  /** 进前台：先置前台标志再恢复订阅（退后台时已经退订过）。 */
+  /** 进前台：先置前台标志再恢复订阅（退后台时已经退订过）；页面已加载时补推一次 zoom（批 #72 评审发现 2）。 */
   onPageShow(): void {
     this.pageVisible = true;
     this.syncSideKey();
+    // 回前台对账（评审第 2 轮发现 13）：后台期间形态变化且平台派发了事件时，syncZoom 只写了
+    // store.zoom（前台门挡住推送），回前台重算相等、返回 false，这里补一发；平台没派发事件时
+    // store.zoom 仍是旧值，syncZoom 重算有变、自己推掉并返回 true，这里不再推——一次回前台
+    // 至多一发推送。冷启动 loading 仍为真、跳过（批 #73 的退出现场）。
+    if (!this.loading) {
+      if (!this.syncZoom()) {
+        this.publish();
+      }
+    }
   }
 
   /** 离开前台：先清标志再退订——清标志也拦住异步查询返回后的那次订阅。 */

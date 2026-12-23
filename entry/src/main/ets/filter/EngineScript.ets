@@ -1,4 +1,4 @@
-import { HIDE_RULES } from './Selectors';
+import { HIDE_RULES, TIMELINE_SELECTOR } from './Selectors';
 
 /**
  * 过滤引擎主体（设计 §2.3 第 2–18 条）：document-start 注入，接在 `SELECTORS_SCRIPT` 之后执行。
@@ -10,7 +10,8 @@ import { HIDE_RULES } from './Selectors';
  * ArkWeb 上会插进 `<html>` 而不是 `<head>`，解析器拿到没预期的树形、整页黑屏（设备实测）；样式、观察器、
  * 触摸监听与首轮扫描都在 `boot()`（DOMContentLoaded）里。
  *
- * 正文是被包进 IIFE 的模板字符串：`var` 私有、不写反引号；唯一的 ${} 见 `HIDE_RULES` 那一行（编译期求值）。
+ * 正文是被包进 IIFE 的模板字符串：`var` 私有、不写反引号；编译期 `${}` 共两处：`HIDE_RULES` 与
+ * `TIMELINE_SELECTOR`（宽列收敛拼串，评审第 2 轮发现 11）。
  * 日志只打计数与错误码（F10）；卡片键两段正文都空时不给键（照常隐藏、不参与去重）；隐藏只写命中卡自己的
  * HIDDEN_ATTR 与 WHY_ATTR：保留原高的盒子、卡内子树的不可见、卡顶条带（来源文案 +「展开 / 收起」按钮）与
  * 展开态全由注入的 CSS 给出，引擎对卡片不写任何内联几何、不创建也不插入任何节点到站点 DOM（设计 §2.3
@@ -57,6 +58,8 @@ export const ENGINE_SCRIPT: string = `
   var booted = false;
   var announced = false;
   var themeMode = 'auto';
+  // 整页缩放待落值（批 #72 评审发现 4）：document-start 期 applyConfig 先记下它，boot() 补落。
+  var pendingZoom = 1;
   var observer = null;
 
   var shk = null;   // 诊断采样模块的句柄（设计 §2.3 第 17 条）：未装、核心缺席或已拆除时恒为 null
@@ -263,13 +266,50 @@ export const ENGINE_SCRIPT: string = `
       + 'html[' + THEME_ATTR + '="dark"] [' + HIDDEN_ATTR + ']::after{background:#4a4a4a;color:#5aa9ff;}';
   }
 
-  /** 全部样式一次安装：站点元素隐藏与命中卡的占位条带，同一处下发（§2.3）。 */
+  /**
+   * 整页按比例缩放（批 #72 / 需求 F1 · A58）：原生按折叠态与朝向算好、经配置 zoom 字段推来
+   * （只收 (0, 1] 内的数，其余按 1）。值落进 CSS 变量、由样式表里的 zoom 规则读——
+   * 引擎不写内联几何，与占位条带同一条纪律。缩放作用于 html 根节点：文字、图片与站点
+   * 布局一起等比缩小；时间线单列与条带规则都在缩放后的坐标里跟着走，不另换算。
+   */
+  function applyZoom(z) {
+    var v = (typeof z === 'number' && z > 0 && z <= 1) ? z : 1;
+    pendingZoom = v;
+    // 文档还在 loading 时不碰 DOM（与 applyTheme 同门，设计 §2.3 注入时机边界）：document-start 期
+    // applyConfig 可能早于 DOMContentLoaded 到达，值先记进 pendingZoom，boot() 补落一次。
+    if (document.readyState === 'loading') { return; }
+    var html = document.documentElement;
+    if (html && html.style) {
+      html.style.setProperty('--mute-zoom', String(v));
+    }
+  }
+
+  /** 整页缩放规则（批 #72）：变量由 applyZoom 经 html 内联样式推来；缺席时默认 1 = 不缩。 */
+  function zoomCss() {
+    return 'html{zoom:var(--mute-zoom,1);}';
+  }
+
+  /**
+   * 宽屏列收敛（批 #72 / 需求 F1 · A59）：视口宽 ≥600px（CSS px；vp 换算未量，§10 第 51 条）时
+   * 把时间线单列限到 700px 并水平居中。
+   * 宽屏（展开折叠屏、手机横屏）下站点单列拉满全宽、行超长观感松散；手机竖屏（<600px）不受影响。
+   * 挂载层取 TIMELINE_SELECTOR（单源 Selectors.ets；实测父链 #app.m-container-max > .main-wrap > DIV > .pannelwrap，2026-12-23 探针读数）；
+   * 站点顶栏（logo / 搜索 / 频道条）在更上层、保持全宽——导航栏全宽是惯例，列收敛只管内容列。
+   * !important 与条带规则同口径：站点样式表可能晚于本条生效。
+   */
+  function wideColumnCss() {
+    return '@media (min-width: 600px){${TIMELINE_SELECTOR}{max-width:700px !important;margin-left:auto !important;margin-right:auto !important;}}';
+  }
+
+  /** 全部样式一次安装：站点元素隐藏、命中卡的占位条带与宽屏列收敛，同一处下发（§2.3 / 批 #72）。 */
   function installStyle() {
     if (document.getElementById(STYLE_ID)) { return; }
     var style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = hiddenCardCss()
-      + hideRulesCss();
+      + hideRulesCss()
+      + wideColumnCss()
+      + zoomCss();
     var parent = document.head || document.body || document.documentElement;
     if (parent) { parent.appendChild(style); }
   }
@@ -688,8 +728,9 @@ export const ENGINE_SCRIPT: string = `
 
   /**
    * 载荷「不合法」的判据（设计 §2.3 第 12 条 / §2.12.2）：五样缺任一样即拒——filterEnabled 是布尔、
-   * keywords / authors / combos 是数组、colorMode 是字符串。这五样就是 configJson() 的载荷形状；
-   * authors 每项还要 uid / name 都是字符串（D79）。
+   * keywords / authors / combos 是数组、colorMode 是字符串。这五样是拒收判据；载荷另带 zoom
+   * （批 #72），不进判据（缺键或非 (0,1] 一律按 1，applyZoom 同口径）。authors 每项还要
+   * uid / name 都是字符串（D79）。
    * combos 还要逐项验形状（uid / name 是字符串、keywords 是字符串数组）：空对象尤其不能当「清空全部规则」——
    * 清空发的是五样齐全、三张规则表为空的载荷；把空对象收成空规则，「规则已清空」就成了一次没有发生过的动作。
    */
@@ -745,8 +786,10 @@ export const ENGINE_SCRIPT: string = `
    * ——脚本跑过不等于规则生效，推送发出也不算。
    * 两条空实现（登录页 / 核心缺席）不返回任何东西，原生按「没送到」处理，同样不撤横幅。
    *
-   * 本函数只换内存里的 config、不动 DOM（设计 §2.3 第 10 条）：配色与重扫由原生紧跟的两发
-   * setTheme / rescan 做（宿主 pages/Index.ets 的 publish() 三条连发）。回执因此只代表
+   * 本函数只换内存里的 config、不动 DOM（设计 §2.3 第 10 条）——唯一例外是 applyZoom：整页缩放
+   * 值落 html 的 --mute-zoom 变量（boot() 之后才落；document-start 期只记 pendingZoom，
+   * 第 12 条补注）。配色与重扫由原生紧跟的两发 setTheme / rescan 做（宿主 pages/Index.ets 的
+   * publish() 三条连发）。回执因此只代表
    * 「这份载荷接下了」——若在这里再扫一次，那一发抛出去会把已接下的规则报成「没送到」，
    * 横幅从此再也撤不掉，正是 D52 要消掉的那个假象的反面。
    */
@@ -770,6 +813,7 @@ export const ENGINE_SCRIPT: string = `
       combos: parsed.combos
     };
     configReady = true;
+    applyZoom(parsed.zoom);
     return 'ok';
   }
 
@@ -1333,6 +1377,7 @@ export const ENGINE_SCRIPT: string = `
     }
     installStyle();
     applyTheme();
+    applyZoom(pendingZoom);
     startObserver();
     shk = shakeBoot();   // 诊断采样：只能晚于 startObserver()、早于下面那次 rescan()（设计 §2.3 第 17 条）
     // B 路径的触摸判定与 A 路径的选区推送（设计 §2.3 第 8 条）
