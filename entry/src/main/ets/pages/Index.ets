@@ -16,6 +16,7 @@ import { ROUTE_SETTINGS, SettingsEnv, settingsDestination } from '../views/setti
 import { RuleSearchState } from '../views/settings/RuleSearch';
 import { showToast } from '../views/Toast';
 import { MuteStore } from '../store/MuteStore';
+import { viewportGate } from '../store/ViewportGate';
 import { RuleData } from '../data/RuleData';
 import { SystemTheme, ThemeService } from '../theme/ThemeService';
 import { HOME_URL, loadWhenAttached } from '../views/MuteWeb';
@@ -99,9 +100,11 @@ struct MuteNavigation {
   /** 折叠态与朝向两路监听的回调身份：退订要拿同一个引用（批 #72）。 */
   private foldListener: Callback<display.FoldStatus> = (): void => {
     this.syncZoom();
+    this.syncViewport();
   };
   private displayListener: Callback<number> = (): void => {
     this.syncZoom();
+    this.syncViewport();
   };
   /** 分发声明（需求 F17 / 设计 §2.7.9，批 #73）：当前版本号（启动读一次，与关于页同口径）；弹窗每页面实例至多弹一次。 */
   private versionName: string = '';
@@ -148,6 +151,8 @@ struct MuteNavigation {
     display.on('foldStatusChange', this.foldListener);
     display.on('change', this.displayListener);
     this.syncZoom();
+    // 宽形态门初值（需求 F18）：与 zoom 同源同次回调，之后由监听更新
+    this.syncViewport();
     // 分发声明（需求 F17）：版本号读一次；弹窗判定推迟到页面加载完成后（onPageEnd）
     this.readVersionName();
   }
@@ -233,6 +238,9 @@ struct MuteNavigation {
     // store.zoom 仍是旧值，syncZoom 重算有变、自己推掉并返回 true，这里不再推——一次回前台
     // 至多一发推送。冷启动 loading 仍为真、跳过（批 #73 的退出现场）。
     if (!this.loading) {
+      // 宽形态门回前台对账（评审轮 1 发现 1）：后台期间折叠 / 展开且平台没派发事件时，
+      // 门还停旧值；与 syncZoom 同形重算一次，变化才写
+      this.syncViewport();
       if (!this.syncZoom()) {
         this.publish();
       }
@@ -243,6 +251,25 @@ struct MuteNavigation {
   onPageHide(): void {
     this.pageVisible = false;
     this.sideKey.unsubscribe();
+  }
+
+  /**
+   * 宽形态门（需求 F18 / 设计 §2.7.10，批 #74）：与 zoom 同一条回调里写 viewportGate——
+   * 折叠屏展开态 = wide，其余（折叠态、直板机、查询抛错）= false。变化才写，避免无谓重画。
+   */
+  private syncViewport(): void {
+    let wide: boolean = false;
+    try {
+      wide = display.isFoldable() && display.getFoldStatus() === display.FoldStatus.FOLD_STATUS_EXPANDED;
+    } catch (error) {
+      wide = false;
+      // 查询抛错也留读数（评审轮 1 发现 5）：上机读到「某机不退双列」时分得清是判假还是抛错
+      hilog.error(DOMAIN, TAG, 'viewport gate query failed: %{public}s', JSON.stringify(error));
+    }
+    if (viewportGate.wide !== wide) {
+      viewportGate.wide = wide;
+      hilog.info(DOMAIN, TAG, 'viewport gate: wide=%{public}d', wide ? 1 : 0);
+    }
   }
 
   /** 读当前版本号（bundle 信息，与关于页同口径）；读失败留空——空着不弹弹窗（宁可晚弹不可误判版本）。 */

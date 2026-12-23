@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { formatBytes } from '../../data/CachePolicy';
 import { CacheService, CacheView, ClearResult } from '../../data/CacheService';
 import { MuteStore } from '../../store/MuteStore';
+import { viewportGate, WIDE_CONTENT_MAX } from '../../store/ViewportGate';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { showSaveFailedToast, showToast } from '../Toast';
 import { PADDING_H, ROW_HEIGHT, ReadoutRow, SwitchRow } from './SettingsRow';
@@ -98,57 +99,64 @@ export struct StoragePage {
 
   build() {
     Scroll() {
-      Column({ space: GAP }) {
-        Column() {
-          ReadoutRow({
-            label: $r('app.string.settings_storage_app'),
-            value: this.cacheView.appText
-          })
-          ReadoutRow({
-            label: $r('app.string.settings_storage_data'),
-            value: this.cacheView.dataText
-          })
-          ReadoutRow({
-            label: $r('app.string.settings_storage_cache'),
-            value: this.cacheView.cacheText
+      // Stack 的 Top = 上中：限宽内容块水平居中、与 B 的网页居中列同中线（需求 F18，批 #74）；
+      // Scroll 的 align 枚举没有顶中组合，水平居中交给 Stack
+      Stack({ alignContent: Alignment.Top }) {
+        Column({ space: GAP }) {
+          Column() {
+            ReadoutRow({
+              label: $r('app.string.settings_storage_app'),
+              value: this.cacheView.appText
+            })
+            ReadoutRow({
+              label: $r('app.string.settings_storage_data'),
+              value: this.cacheView.dataText
+            })
+            ReadoutRow({
+              label: $r('app.string.settings_storage_cache'),
+              value: this.cacheView.cacheText
+            })
+          }
+          .width('100%')
+
+          Button($r('app.string.settings_storage_clear'))
+            .width('100%')
+            .height(BUTTON_HEIGHT)
+            .fontSize(FONT_BODY)
+            .enabled(!this.busy)
+            .onClick(() => {
+              this.runClear();
+            })
+
+          // 结果行在跑完前不写「已清理」：`result` 只在清理返回之后才赋值
+          if (this.result !== '') {
+            Text(this.result)
+              .fontSize(FONT_HINT)
+              .fontColor($r('app.color.loading_text'))
+              .width('100%')
+          }
+
+          SwitchRow({
+            label: $r('app.string.settings_auto_clear'),
+            desc: $r('app.string.settings_auto_clear_hint'),
+            isOn: this.store.settings.autoClearCache,
+            onChange: (value: boolean) => {
+              this.setAutoClear(value);
+            }
           })
         }
         .width('100%')
-
-        Button($r('app.string.settings_storage_clear'))
-          .width('100%')
-          .height(BUTTON_HEIGHT)
-          .fontSize(FONT_BODY)
-          .enabled(!this.busy)
-          .onClick(() => {
-            this.runClear();
-          })
-
-        // 结果行在跑完前不写「已清理」：`result` 只在清理返回之后才赋值
-        if (this.result !== '') {
-          Text(this.result)
-            .fontSize(FONT_HINT)
-            .fontColor($r('app.color.loading_text'))
-            .width('100%')
-        }
-
-        SwitchRow({
-          label: $r('app.string.settings_auto_clear'),
-          desc: $r('app.string.settings_auto_clear_hint'),
-          isOn: this.store.settings.autoClearCache,
-          onChange: (value: boolean) => {
-            this.setAutoClear(value);
-          }
+        .alignItems(HorizontalAlign.Start)
+        // 宽形态单列适配（需求 F18 / 设计 §2.7.10，批 #74）：内容块限宽与 B 的网页居中列同中线；窄态不限
+        .constraintSize({ maxWidth: viewportGate.wide ? WIDE_CONTENT_MAX : '100%' })
+        .padding({
+          left: PADDING_H,
+          right: PADDING_H,
+          top: PADDING_V,
+          bottom: ROW_HEIGHT
         })
       }
       .width('100%')
-      .alignItems(HorizontalAlign.Start)
-      .padding({
-        left: PADDING_H,
-        right: PADDING_H,
-        top: PADDING_V,
-        bottom: ROW_HEIGHT
-      })
     }
     .width('100%')
     .height('100%')

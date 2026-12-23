@@ -1,4 +1,5 @@
 import { ComboAddOutcome, MuteStore, RuleChange } from '../../store/MuteStore';
+import { viewportGate } from '../../store/ViewportGate';
 import { ComboKeyword, ComboRule, normalizeKeyword } from '../../data/RuleData';
 import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
@@ -62,6 +63,9 @@ export struct ComboKeywordsPage {
   /** 手动加词输入框的值（用户 2026-12-03：与关键词页同形的添加块）。 */
   @Local input: string = '';
   private scroller: ListScroller = new ListScroller();
+  /** 宽形态双列的两个列控制器（需求 F18 / 设计 §2.7.10，批 #74）：收起左滑要两列都收。 */
+  private scrollerL: ListScroller = new ListScroller();
+  private scrollerR: ListScroller = new ListScroller();
 
   private combo(): ComboRule | undefined {
     return this.store.combo.comboOf(this.uid);
@@ -150,6 +154,29 @@ export struct ComboKeywordsPage {
     } catch (error) {
       // 列表还没绑上时平台会拒（100004）：此时也没有展开的条目可收，忽略即可
     }
+    try {
+      this.scrollerL.closeAllSwipeActions();
+    } catch (error) {
+      // 窄态下宽形态的两个列表没绑上，同上一行忽略
+    }
+    try {
+      this.scrollerR.closeAllSwipeActions();
+    } catch (error) {
+      // 同上一行
+    }
+  }
+
+  /** 宽形态双列的分界（需求 F18）：左列取前半（向上取整）、右列取其余；窄态不用。 */
+  private splitAt(): number {
+    return Math.ceil(this.visibleWords().length / 2);
+  }
+
+  private leftWords(): ComboKeyword[] {
+    return this.visibleWords().slice(0, this.splitAt());
+  }
+
+  private rightWords(): ComboKeyword[] {
+    return this.visibleWords().slice(this.splitAt());
   }
 
   private startEdit(text: string): void {
@@ -199,6 +226,26 @@ export struct ComboKeywordsPage {
         this.remove(text);
       }
     });
+  }
+
+  @Builder
+  wordListItem(item: ComboKeyword) {
+    ListItem() {
+      this.wordRow(item)
+    }
+    .swipeAction({
+      end: {
+        builder: () => {
+          this.swipeButtons(item)
+        },
+        onStateChange: (state: SwipeActionState) => {
+          if (state === SwipeActionState.EXPANDED) {
+            Haptics.tap();
+          }
+        }
+      },
+      edgeEffect: SwipeEdgeEffect.Spring
+    })
   }
 
   @Builder
@@ -342,53 +389,86 @@ export struct ComboKeywordsPage {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      List({ space: GAP, scroller: this.scroller }) {
-        if (this.search.active) {
-          ListItem() {
+      if (viewportGate.wide) {
+        // 宽形态双列（需求 F18 / 设计 §2.7.10，批 #74）：表头 + 加词块（或搜索框）全宽在上，
+        // 词表左右对称分两个 List（左滑动作照挂每个 ListItem、两列各持一个 scroller）；
+        // 直板机与折叠态走 else 单 List、零改动。
+        Column({ space: GAP }) {
+          if (this.search.active) {
             RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_combo_keyword_placeholder') })
-          }
-        } else {
-          ListItem() {
+          } else {
             Column({ space: GAP }) {
               this.headerBlock()
               this.addBlock()
             }
             .width('100%')
           }
-        }
-        if (this.visibleWords().length > 0) {
-          // 键里带 `enabled`、`text` 与作者层状态：`ForEach` 对同键子节点不重建。
-          // `enabled` 管写盘失败后 Toggle 回退；`text` 管编辑；作者层状态管词开关的置灰跟着变。
-          ForEach(this.visibleWords(), (item: ComboKeyword) => {
-            ListItem() {
-              this.wordRow(item)
+          Row({ space: GAP }) {
+            List({ space: GAP, scroller: this.scrollerL }) {
+              ForEach(this.leftWords(), (item: ComboKeyword) => {
+                this.wordListItem(item)
+              }, (item: ComboKeyword) => item.text + ':' + (item.enabled ? '1' : '0') + ':'
+                + (this.authorEnabled() ? '1' : '0'))
             }
-            .swipeAction({
-              end: {
-                builder: () => {
-                  this.swipeButtons(item)
-                },
-                onStateChange: (state: SwipeActionState) => {
-                  if (state === SwipeActionState.EXPANDED) {
-                    Haptics.tap();
-                  }
-                }
-              },
-              edgeEffect: SwipeEdgeEffect.Spring
-            })
-          }, (item: ComboKeyword) => item.text + ':' + (item.enabled ? '1' : '0') + ':'
-            + (this.authorEnabled() ? '1' : '0'))
+            .layoutWeight(1)
+            .height('100%')
+            .align(Alignment.Top)
+            List({ space: GAP, scroller: this.scrollerR }) {
+              ForEach(this.rightWords(), (item: ComboKeyword) => {
+                this.wordListItem(item)
+              }, (item: ComboKeyword) => item.text + ':' + (item.enabled ? '1' : '0') + ':'
+                + (this.authorEnabled() ? '1' : '0'))
+            }
+            .layoutWeight(1)
+            .height('100%')
+            .align(Alignment.Top)
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .alignItems(VerticalAlign.Top)
         }
+        .width('100%')
+        .height('100%')
+        .padding({
+          left: PADDING_H,
+          right: PADDING_H,
+          top: PADDING_V,
+          bottom: ROW_HEIGHT
+        })
+      } else {
+        List({ space: GAP, scroller: this.scroller }) {
+          if (this.search.active) {
+            ListItem() {
+              RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_combo_keyword_placeholder') })
+            }
+          } else {
+            ListItem() {
+              Column({ space: GAP }) {
+                this.headerBlock()
+                this.addBlock()
+              }
+              .width('100%')
+            }
+          }
+          if (this.visibleWords().length > 0) {
+            // 键里带 `enabled`、`text` 与作者层状态：`ForEach` 对同键子节点不重建。
+            // `enabled` 管写盘失败后 Toggle 回退；`text` 管编辑；作者层状态管词开关的置灰跟着变。
+            ForEach(this.visibleWords(), (item: ComboKeyword) => {
+              this.wordListItem(item)
+            }, (item: ComboKeyword) => item.text + ':' + (item.enabled ? '1' : '0') + ':'
+              + (this.authorEnabled() ? '1' : '0'))
+          }
+        }
+        .width('100%')
+        .height('100%')
+        .align(Alignment.Top)
+        .padding({
+          left: PADDING_H,
+          right: PADDING_H,
+          top: PADDING_V,
+          bottom: ROW_HEIGHT
+        })
       }
-      .width('100%')
-      .height('100%')
-      .align(Alignment.Top)
-      .padding({
-        left: PADDING_H,
-        right: PADDING_H,
-        top: PADDING_V,
-        bottom: ROW_HEIGHT
-      })
 
       if (this.words().length === 0) {
         EmptyNotice({ text: $r('app.string.combo_keywords_empty') })

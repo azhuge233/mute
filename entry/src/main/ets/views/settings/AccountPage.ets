@@ -1,4 +1,5 @@
 import { AccountViewState } from '../../account/AccountViewState';
+import { viewportGate, WIDE_CONTENT_MAX } from '../../store/ViewportGate';
 import { AccountList } from '../AccountList';
 
 /** 登录流程进行中整块置灰：给出「现在不能操作」的可见信号，而不是点了没反应。 */
@@ -35,25 +36,35 @@ export struct AccountPage {
 
   build() {
     Column() {
-      AccountList({
-        state: this.state,
-        onSwitch: (id: string) => {
-          this.onSwitch(id);
-        },
-        onAdd: () => {
-          this.onAdd();
-        },
-        onRename: (id: string, name: string) => {
-          this.onRename(id, name);
-        },
-        onDelete: (id: string) => {
-          this.onDelete(id);
-        },
-        onReLogin: () => {
-          this.onReLogin();
-        },
-        avatarOf: (id: string) => this.avatarOf(id)
-      })
+      // 宽形态单列适配（需求 F18 / 设计 §2.7.10，批 #74）：限宽挂在内层 Column 上、水平居中靠
+      // Stack 的 Top（上中）。constraintSize 不能直接挂 AccountList——它内部 width('100%') 的
+      // 百分比基准取限宽前的宽度，展开横屏下内块溢出受限框、整体向右（批 #74 用户回读修）
+      Stack({ alignContent: Alignment.Top }) {
+        Column() {
+          AccountList({
+            state: this.state,
+            onSwitch: (id: string) => {
+              this.onSwitch(id);
+            },
+            onAdd: () => {
+              this.onAdd();
+            },
+            onRename: (id: string, name: string) => {
+              this.onRename(id, name);
+            },
+            onDelete: (id: string) => {
+              this.onDelete(id);
+            },
+            onReLogin: () => {
+              this.onReLogin();
+            },
+            avatarOf: (id: string) => this.avatarOf(id)
+          })
+        }
+        .constraintSize({ maxWidth: viewportGate.wide ? WIDE_CONTENT_MAX : '100%' })
+      }
+      .width('100%')
+      .height('100%')
     }
     .width('100%')
     .height('100%')

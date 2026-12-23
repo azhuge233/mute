@@ -1,4 +1,5 @@
 import { MuteStore } from '../../store/MuteStore';
+import { viewportGate, WIDE_CONTENT_MAX } from '../../store/ViewportGate';
 import { EntryRow, PADDING_H, ROW_HEIGHT, SwitchRow } from './SettingsRow';
 import { showSaveFailedToast } from '../Toast';
 
@@ -56,44 +57,51 @@ export struct RulesPage {
 
   build() {
     Scroll() {
-      Column({ space: GAP }) {
-        this.switchBlock()
-        EntryRow({
-          label: $r('app.string.settings_group_keywords'),
-          value: $r('app.string.settings_entry_keywords_count', this.store.keywords.length),
-          onTap: () => {
-            this.onOpenKeywords();
-          }
-        })
-        EntryRow({
-          label: $r('app.string.settings_group_authors'),
-          value: $r('app.string.settings_entry_authors_count', this.store.authors.length),
-          onTap: () => {
-            this.onOpenAuthors();
-          }
-        })
-        EntryRow({
-          label: $r('app.string.settings_combos'),
-          value: $r('app.string.settings_entry_combos_count', this.store.combos.length),
-          onTap: () => {
-            this.onOpenCombos();
-          }
-        })
-        EntryRow({
-          label: $r('app.string.settings_group_transfer'),
-          onTap: () => {
-            this.onOpenTransfer();
-          }
+      // Stack 的 Top = 上中：限宽内容块水平居中、与 B 的网页居中列同中线（需求 F18，批 #74）；
+      // Scroll 的 align 枚举没有顶中组合，水平居中交给 Stack
+      Stack({ alignContent: Alignment.Top }) {
+        Column({ space: GAP }) {
+          this.switchBlock()
+          EntryRow({
+            label: $r('app.string.settings_group_keywords'),
+            value: $r('app.string.settings_entry_keywords_count', this.store.keywords.length),
+            onTap: () => {
+              this.onOpenKeywords();
+            }
+          })
+          EntryRow({
+            label: $r('app.string.settings_group_authors'),
+            value: $r('app.string.settings_entry_authors_count', this.store.authors.length),
+            onTap: () => {
+              this.onOpenAuthors();
+            }
+          })
+          EntryRow({
+            label: $r('app.string.settings_combos'),
+            value: $r('app.string.settings_entry_combos_count', this.store.combos.length),
+            onTap: () => {
+              this.onOpenCombos();
+            }
+          })
+          EntryRow({
+            label: $r('app.string.settings_group_transfer'),
+            onTap: () => {
+              this.onOpenTransfer();
+            }
+          })
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        // 宽形态单列适配（需求 F18 / 设计 §2.7.10，批 #74）：内容块限宽与 B 的网页居中列同中线；窄态不限
+        .constraintSize({ maxWidth: viewportGate.wide ? WIDE_CONTENT_MAX : '100%' })
+        .padding({
+          left: PADDING_H,
+          right: PADDING_H,
+          top: PADDING_H,
+          bottom: ROW_HEIGHT
         })
       }
       .width('100%')
-      .alignItems(HorizontalAlign.Start)
-      .padding({
-        left: PADDING_H,
-        right: PADDING_H,
-        top: PADDING_H,
-        bottom: ROW_HEIGHT
-      })
     }
     .width('100%')
     .height('100%')

@@ -2,6 +2,7 @@ import { AccountMeta } from '../../account/AccountService';
 import { AccountViewState } from '../../account/AccountViewState';
 import { CacheService, CacheView } from '../../data/CacheService';
 import { MuteStore } from '../../store/MuteStore';
+import { viewportGate } from '../../store/ViewportGate';
 import { FONT_HINT, LINE_HEIGHT_HINT } from '../../theme/TypeScale';
 import { EntryRow, PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
@@ -62,52 +63,106 @@ export struct SettingsHome {
 
   @Builder
   entryBlock() {
-    Column() {
-      // 外观与行为排第一；右端不挂值——它管三件事（颜色、强制网页深色、侧键滑动），一个颜色档代表不了整页
-      EntryRow({
-        label: $r('app.string.settings_appearance'),
-        onTap: () => {
-          this.onOpen(SettingsTarget.APPEARANCE);
+    Column({ space: SECTION_GAP }) {
+      // 宽形态双列（需求 F18 / 设计 §2.7.10，批 #74）：五项入口左右对称分列（3 / 2）；
+      // 直板机与折叠态走 else 单列、零改动——门禁是折叠屏展开态，不是宽度阈值。
+      if (viewportGate.wide) {
+        Row({ space: SECTION_GAP }) {
+          Column({ space: SECTION_GAP }) {
+            this.rowAppearance()
+            this.rowRules()
+            this.rowAccount()
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          Column({ space: SECTION_GAP }) {
+            this.rowStorage()
+            this.rowAbout()
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
         }
-      })
-      // 关键词、作者、组合屏蔽、导入导出合成「屏蔽规则」一个入口（F6 / A51）：四件事是一组，首页因此回到五项
-      EntryRow({
-        label: $r('app.string.settings_rules'),
-        onTap: () => {
-          this.onOpen(SettingsTarget.RULES);
-        }
-      })
-      EntryRow({
-        label: $r('app.string.settings_account_manage'),
-        value: this.accountName(),
-        onTap: () => {
-          this.onOpen(SettingsTarget.ACCOUNT);
-        }
-      })
-      // 存储入口右端是当前缓存大小（设计 §2.7.1 / §2.7.7）：没取到过读数时是 `—`，不写一个默认的 `0 B`
-      EntryRow({
-        label: $r('app.string.settings_storage'),
-        value: this.cacheView.cacheText,
-        onTap: () => {
-          this.onOpen(SettingsTarget.STORAGE);
-        }
-      })
-      EntryRow({
-        label: $r('app.string.settings_group_about'),
-        onTap: () => {
-          this.onOpen(SettingsTarget.ABOUT);
-        }
-      })
-      // 分发声明常驻正文（需求 F17 / 设计 §2.7.9，批 #73）：跟随末项「关于」之后；
-      // 无标题、辅助级字号与次级色——与入口行标题拉开层级，不喧宾夺主（用户 2026-12-23 反馈）。
-      Text($r('app.string.statement_body'))
-        .fontSize(FONT_HINT)
-        .fontColor($r('app.color.loading_text'))
         .width('100%')
-        .lineHeight(LINE_HEIGHT_HINT)
-        .margin({ top: 8 })
+        .alignItems(VerticalAlign.Top)
+      } else {
+        this.rowAppearance()
+        this.rowRules()
+        this.rowAccount()
+        this.rowStorage()
+        this.rowAbout()
+      }
+      this.statementBlock()
     }
     .width('100%')
+  }
+
+  // ---- 五个入口行（宽形态下进左 / 右列，窄态进单列；行本体零改动）----
+
+  @Builder
+  rowAppearance() {
+    // 外观与行为排第一；右端不挂值——它管三件事（颜色、强制网页深色、侧键滑动），一个颜色档代表不了整页
+    EntryRow({
+      label: $r('app.string.settings_appearance'),
+      onTap: () => {
+        this.onOpen(SettingsTarget.APPEARANCE);
+      }
+    })
+  }
+
+  @Builder
+  rowRules() {
+    // 关键词、作者、组合屏蔽、导入导出合成「屏蔽规则」一个入口（F6 / A51）：四件事是一组，首页因此回到五项
+    EntryRow({
+      label: $r('app.string.settings_rules'),
+      onTap: () => {
+        this.onOpen(SettingsTarget.RULES);
+      }
+    })
+  }
+
+  @Builder
+  rowAccount() {
+    EntryRow({
+      label: $r('app.string.settings_account_manage'),
+      value: this.accountName(),
+      onTap: () => {
+        this.onOpen(SettingsTarget.ACCOUNT);
+      }
+    })
+  }
+
+  @Builder
+  rowStorage() {
+    // 存储入口右端是当前缓存大小（设计 §2.7.1 / §2.7.7）：没取到过读数时是 `—`，不写一个默认的 `0 B`
+    EntryRow({
+      label: $r('app.string.settings_storage'),
+      value: this.cacheView.cacheText,
+      onTap: () => {
+        this.onOpen(SettingsTarget.STORAGE);
+      }
+    })
+  }
+
+  @Builder
+  rowAbout() {
+    EntryRow({
+      label: $r('app.string.settings_group_about'),
+      onTap: () => {
+        this.onOpen(SettingsTarget.ABOUT);
+      }
+    })
+  }
+
+  @Builder
+  statementBlock() {
+    // 分发声明常驻正文（需求 F17 / 设计 §2.7.9，批 #73）：跟随末项「关于」之后；
+    // 无标题、辅助级字号与次级色——与入口行标题拉开层级，不喧宾夺主（用户 2026-12-23 反馈）。
+    Text($r('app.string.statement_body'))
+      .fontSize(FONT_HINT)
+      .fontColor($r('app.color.loading_text'))
+      .width('100%')
+      .lineHeight(LINE_HEIGHT_HINT)
+      .margin({ top: 8 })
   }
 
   build() {

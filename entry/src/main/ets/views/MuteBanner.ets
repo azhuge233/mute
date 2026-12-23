@@ -1,3 +1,5 @@
+import { viewportGate, WIDE_CONTENT_MAX } from '../store/ViewportGate';
+
 const BANNER_FONT_SIZE: number = 14;
 const BANNER_PADDING_H: number = 16;
 const BANNER_PADDING_V: number = 8;
@@ -105,8 +107,11 @@ export struct RetryBanner {
         .fontColor($r('app.color.banner_text'))
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
+        // 宽形态限宽居中（需求 F18 / 设计 §2.7.10，批 #74）：横幅条仍全宽，文案限到与 B 列同宽并居中；窄态不限
+        .constraintSize({ maxWidth: viewportGate.wide ? WIDE_CONTENT_MAX - 2 * BANNER_PADDING_H : '100%' })
     }
     .width('100%')
+    .justifyContent(viewportGate.wide ? FlexAlign.Center : FlexAlign.Start)
     .padding({
       left: BANNER_PADDING_H,
       right: BANNER_PADDING_H,

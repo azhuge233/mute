@@ -3,6 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
 import { ACTION_VIEW_DATA } from '../LongPressActions';
+import { viewportGate, WIDE_CONTENT_MAX } from '../../store/ViewportGate';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
 const DOMAIN: number = 0x0001;
@@ -78,35 +79,42 @@ export struct AboutPage {
 
   build() {
     Scroll() {
-      Column() {
-        this.infoRow($r('app.string.settings_about_app'), $r('app.string.EntryAbility_label'))
-        this.infoRow($r('app.string.settings_about_version'), this.version)
-        this.infoRow($r('app.string.settings_about_author_label'), $r('app.string.settings_about_author'))
-        // 源码与反馈行（需求 F17 / 设计 §2.7.9）：整行可点，点击经系统浏览器打开公开仓库。
-        Row() {
-          Text($r('app.string.settings_about_repo_label'))
-            .fontSize(FONT_BODY)
-            .fontColor($r('app.color.title_text'))
-            .layoutWeight(1)
-          Text($r('app.string.settings_about_repo_value'))
-            .fontSize(FONT_HINT)
-            .fontColor($r('app.color.link_text'))
-            // 只点地址文本才跳转（用户 2026-12-23 反馈）：标签与行内空白不触发
-            .onClick(() => {
-              this.openRepo();
-            })
+      // Stack 的 Top = 上中：限宽内容块水平居中、与 B 的网页居中列同中线（需求 F18，批 #74）；
+      // Scroll 的 align 枚举没有顶中组合，水平居中交给 Stack
+      Stack({ alignContent: Alignment.Top }) {
+        Column() {
+          this.infoRow($r('app.string.settings_about_app'), $r('app.string.EntryAbility_label'))
+          this.infoRow($r('app.string.settings_about_version'), this.version)
+          this.infoRow($r('app.string.settings_about_author_label'), $r('app.string.settings_about_author'))
+          // 源码与反馈行（需求 F17 / 设计 §2.7.9）：整行可点，点击经系统浏览器打开公开仓库。
+          Row() {
+            Text($r('app.string.settings_about_repo_label'))
+              .fontSize(FONT_BODY)
+              .fontColor($r('app.color.title_text'))
+              .layoutWeight(1)
+            Text($r('app.string.settings_about_repo_value'))
+              .fontSize(FONT_HINT)
+              .fontColor($r('app.color.link_text'))
+              // 只点地址文本才跳转（用户 2026-12-23 反馈）：标签与行内空白不触发
+              .onClick(() => {
+                this.openRepo();
+              })
+          }
+          .width('100%')
+          .height(ROW_HEIGHT)
         }
         .width('100%')
-        .height(ROW_HEIGHT)
+        .alignItems(HorizontalAlign.Start)
+        // 宽形态单列适配（需求 F18 / 设计 §2.7.10，批 #74）：内容块限宽与 B 的网页居中列同中线；窄态不限
+        .constraintSize({ maxWidth: viewportGate.wide ? WIDE_CONTENT_MAX : '100%' })
+        .padding({
+          left: PADDING_H,
+          right: PADDING_H,
+          top: PADDING_V,
+          bottom: ROW_HEIGHT
+        })
       }
       .width('100%')
-      .alignItems(HorizontalAlign.Start)
-      .padding({
-        left: PADDING_H,
-        right: PADDING_H,
-        top: PADDING_V,
-        bottom: ROW_HEIGHT
-      })
     }
     .width('100%')
     .height('100%')

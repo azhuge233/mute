@@ -1,4 +1,5 @@
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
+import { viewportGate, WIDE_CONTENT_MAX } from '../../store/ViewportGate';
 import { PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
 const GAP: number = 14;
@@ -33,23 +34,30 @@ export struct HelpPage {
 
   build() {
     Scroll() {
-      Column({ space: GAP }) {
-        this.section($r('app.string.help_keywords'), $r('app.string.help_keywords_example'))
-        this.section($r('app.string.help_authors'), $r('app.string.help_authors_example'))
-        this.section($r('app.string.help_combos'), $r('app.string.help_combos_example'))
-        Text($r('app.string.help_add'))
-          .fontSize(FONT_HINT)
-          .fontColor($r('app.color.loading_text'))
-          .width('100%')
+      // Stack 的 Top = 上中：限宽内容块水平居中、与 B 的网页居中列同中线（需求 F18，批 #74）；
+      // Scroll 的 align 枚举没有顶中组合，水平居中交给 Stack
+      Stack({ alignContent: Alignment.Top }) {
+        Column({ space: GAP }) {
+          this.section($r('app.string.help_keywords'), $r('app.string.help_keywords_example'))
+          this.section($r('app.string.help_authors'), $r('app.string.help_authors_example'))
+          this.section($r('app.string.help_combos'), $r('app.string.help_combos_example'))
+          Text($r('app.string.help_add'))
+            .fontSize(FONT_HINT)
+            .fontColor($r('app.color.loading_text'))
+            .width('100%')
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        // 宽形态单列适配（需求 F18 / 设计 §2.7.10，批 #74）：内容块限宽与 B 的网页居中列同中线；窄态不限
+        .constraintSize({ maxWidth: viewportGate.wide ? WIDE_CONTENT_MAX : '100%' })
+        .padding({
+          left: PADDING_H,
+          right: PADDING_H,
+          top: PADDING_V,
+          bottom: ROW_HEIGHT
+        })
       }
       .width('100%')
-      .alignItems(HorizontalAlign.Start)
-      .padding({
-        left: PADDING_H,
-        right: PADDING_H,
-        top: PADDING_V,
-        bottom: ROW_HEIGHT
-      })
     }
     .width('100%')
     .height('100%')

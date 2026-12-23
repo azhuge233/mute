@@ -1,6 +1,7 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { COLOR_MODE_AUTO, COLOR_MODE_DARK, COLOR_MODE_LIGHT } from '../../data/RuleData';
 import { MuteStore, RuleChange } from '../../store/MuteStore';
+import { viewportGate, WIDE_CONTENT_MAX } from '../../store/ViewportGate';
 import { forceDarkSwitchEnabled } from '../../theme/ThemePolicy';
 import { showSaveFailedToast } from '../Toast';
 import { SideKeyState } from '../SideKeyScroll';
@@ -155,57 +156,64 @@ export struct AppearancePage {
 
   build() {
     Scroll() {
-      Column({ space: GAP }) {
-        ChoiceRow({
-          label: $r('app.string.settings_color_mode'),
-          options: this.colorOptions(),
-          selected: this.colorIndex(),
-          value: this.colorText(),
-          onSelect: (index: number) => {
-            this.setColorMode(COLOR_MODES[index]);
-          }
-        })
-        // 紧贴颜色模式行：强制网页深色是同一件事的第二半，它的可用条件就是上面那一档
-        SwitchRow({
-          label: $r('app.string.settings_force_dark'),
-          desc: $r('app.string.settings_force_dark_desc'),
-          isOn: this.store.settings.forceWebDark,
-          available: this.forceDarkAvailable(),
-          hint: this.forceDarkHint(),
-          onChange: (value: boolean) => {
-            this.setForceWebDark(value);
-          }
-        })
-        // 第三行：触感反馈（F15）——排在侧键之前：马达几乎所有鸿蒙设备都有，智控键的普及度没那么广，
-        // 越普遍的能力越靠上
-        SwitchRow({
-          label: $r('app.string.settings_haptic_feedback'),
-          desc: $r('app.string.settings_haptic_feedback_desc'),
-          isOn: this.store.settings.hapticFeedback,
-          onChange: (value: boolean) => {
-            this.setHapticFeedback(value);
-          }
-        })
-        // 第四行：侧键滑动（F13）——设备不支持时置灰并写明原因，与上一行同一形状
-        SwitchRow({
-          label: $r('app.string.settings_side_key_scroll'),
-          desc: $r('app.string.settings_side_key_scroll_desc'),
-          isOn: this.store.settings.sideKeyScroll,
-          available: this.sideKeyState.support === 'supported',
-          hint: this.sideKeyHint(),
-          onChange: (value: boolean) => {
-            this.setSideKeyScroll(value);
-          }
+      // Stack 的 Top = 上中：限宽内容块水平居中、与 B 的网页居中列同中线（需求 F18，批 #74）；
+      // Scroll 的 align 枚举没有顶中组合，水平居中交给 Stack
+      Stack({ alignContent: Alignment.Top }) {
+        Column({ space: GAP }) {
+          ChoiceRow({
+            label: $r('app.string.settings_color_mode'),
+            options: this.colorOptions(),
+            selected: this.colorIndex(),
+            value: this.colorText(),
+            onSelect: (index: number) => {
+              this.setColorMode(COLOR_MODES[index]);
+            }
+          })
+          // 紧贴颜色模式行：强制网页深色是同一件事的第二半，它的可用条件就是上面那一档
+          SwitchRow({
+            label: $r('app.string.settings_force_dark'),
+            desc: $r('app.string.settings_force_dark_desc'),
+            isOn: this.store.settings.forceWebDark,
+            available: this.forceDarkAvailable(),
+            hint: this.forceDarkHint(),
+            onChange: (value: boolean) => {
+              this.setForceWebDark(value);
+            }
+          })
+          // 第三行：触感反馈（F15）——排在侧键之前：马达几乎所有鸿蒙设备都有，智控键的普及度没那么广，
+          // 越普遍的能力越靠上
+          SwitchRow({
+            label: $r('app.string.settings_haptic_feedback'),
+            desc: $r('app.string.settings_haptic_feedback_desc'),
+            isOn: this.store.settings.hapticFeedback,
+            onChange: (value: boolean) => {
+              this.setHapticFeedback(value);
+            }
+          })
+          // 第四行：侧键滑动（F13）——设备不支持时置灰并写明原因，与上一行同一形状
+          SwitchRow({
+            label: $r('app.string.settings_side_key_scroll'),
+            desc: $r('app.string.settings_side_key_scroll_desc'),
+            isOn: this.store.settings.sideKeyScroll,
+            available: this.sideKeyState.support === 'supported',
+            hint: this.sideKeyHint(),
+            onChange: (value: boolean) => {
+              this.setSideKeyScroll(value);
+            }
+          })
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        // 宽形态单列适配（需求 F18 / 设计 §2.7.10，批 #74）：内容块限宽与 B 的网页居中列同中线；窄态不限
+        .constraintSize({ maxWidth: viewportGate.wide ? WIDE_CONTENT_MAX : '100%' })
+        .padding({
+          left: PADDING_H,
+          right: PADDING_H,
+          top: PADDING_H,
+          bottom: ROW_HEIGHT
         })
       }
       .width('100%')
-      .alignItems(HorizontalAlign.Start)
-      .padding({
-        left: PADDING_H,
-        right: PADDING_H,
-        top: PADDING_H,
-        bottom: ROW_HEIGHT
-      })
     }
     .width('100%')
     .height('100%')
