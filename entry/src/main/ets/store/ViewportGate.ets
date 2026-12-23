@@ -1,16 +1,16 @@
 /**
- * 宽形态门（需求 F18 / 设计 §2.7.10，批 #74）：当前形态是否「折叠屏展开态」。
+ * 宽形态门（需求 F18 / 设计 §2.7.10，批 #74 / #75）：当前形态是否「折叠屏展开态或平板」。
  *
- * 单例 @ObservedV2：各页 build 里读 `wide`，V2 依赖跟踪在折叠/展开变化时自动重画，
- * 不需要逐页接线回调。Index 在 zoom 同一条回调（foldStatusChange / display change）里写它，
+ * 单例 @ObservedV2：各页 build 里读 `wide`，V2 依赖跟踪在形态变化时自动重画，
+ * 不需要逐页接线回调。Index 在 zoom 同一条回调（foldStatusChange / display change / onPageShow 回前台）里写它，
  * 同源同时机——宽形态门与整页缩放看的是同一个形态读数。
  *
- * 直板机（不可折叠）恒为 false：「不影响直板屏设备」的前提由这道门保证，
+ * 直板机（不可折叠、非平板）恒为 false：「不影响直板屏设备」的前提由这道门保证，
  * 不由宽度阈值保证——手机横屏宽度也会过宽阈值，那会越过前提（用户 2026-12-23 裁定）。
  */
 @ObservedV2
 export class ViewportGate {
-  /** 折叠屏展开态 = true；折叠态、展开以外的形态、直板机 = false。 */
+  /** 折叠屏展开态或平板 = true；折叠态、展开以外的形态、直板机 = false。 */
   @Trace wide: boolean = false;
 }
 

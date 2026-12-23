@@ -1,7 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { bundleManager } from '@kit.AbilityKit';
 import { display, promptAction } from '@kit.ArkUI';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HdsNavigation, HdsNavigationTitleBarOptions, HdsNavigationTitleMode } from '@kit.UIDesignKit';
 import { MuteBridge } from '../bridge/MuteBridge';
@@ -254,13 +254,15 @@ struct MuteNavigation {
   }
 
   /**
-   * 宽形态门（需求 F18 / 设计 §2.7.10，批 #74）：与 zoom 同一条回调里写 viewportGate——
-   * 折叠屏展开态 = wide，其余（折叠态、直板机、查询抛错）= false。变化才写，避免无谓重画。
+   * 宽形态门（需求 F18 / 设计 §2.7.10，批 #74 / #75）：与 zoom 同一条回调里写 viewportGate——
+   * 平板（deviceInfo.deviceType === 'tablet'，横竖持都进）或折叠屏展开态 = wide，
+   * 其余（直板机、折叠态、查询抛错）= false。变化才写，避免无谓重画。
    */
   private syncViewport(): void {
     let wide: boolean = false;
     try {
-      wide = display.isFoldable() && display.getFoldStatus() === display.FoldStatus.FOLD_STATUS_EXPANDED;
+      wide = deviceInfo.deviceType === 'tablet' ||
+        (display.isFoldable() && display.getFoldStatus() === display.FoldStatus.FOLD_STATUS_EXPANDED);
     } catch (error) {
       wide = false;
       // 查询抛错也留读数（评审轮 1 发现 5）：上机读到「某机不退双列」时分得清是判假还是抛错
