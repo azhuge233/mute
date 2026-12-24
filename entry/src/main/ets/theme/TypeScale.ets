@@ -9,6 +9,8 @@
  * 分组标题级（16fp）已取消：账号列表不再分区，该级失去唯一使用者（D25）。
  */
 export const FONT_PAGE_TITLE: number = 20;
+/** HDS 标题栏主标题同档字号（批 #76 第二轮上机读数对齐）：宽主从分栏左栏父标题行用它，与右栏 HDS 标题同行同档。 */
+export const FONT_TITLE_BAR: number = 24;
 export const FONT_BODY: number = 15;
 export const FONT_HINT: number = 13;
 /** 正文行高单源（批 #73 / 设计 §2.7.9）：声明常驻块等多行正文用；不让行高在页内各写一个数。 */

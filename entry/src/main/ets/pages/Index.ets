@@ -12,7 +12,8 @@ import { AccountSheet } from '../views/AccountSheet';
 import { AccountActions, AccountHooks, activeAccount } from '../account/AccountActions';
 import { WebLoadGuard } from '../views/WebLoadGuard';
 import { muteTitleBar } from '../views/NavTitleBar';
-import { ROUTE_SETTINGS, SettingsEnv, settingsDestination } from '../views/settings/SettingsRoutes';
+import { ROUTE_HELP, ROUTE_SETTINGS, SettingsEnv, settingsDestination } from '../views/settings/SettingsRoutes';
+import { PanePage, settingsPane } from '../views/settings/SettingsPane';
 import { RuleSearchState } from '../views/settings/RuleSearch';
 import { showToast } from '../views/Toast';
 import { MuteStore } from '../store/MuteStore';
@@ -25,7 +26,7 @@ import { Haptics } from '../views/Haptics';
 import { AccountMeta, AccountService, LOGIN_URL, LoginMode } from '../account/AccountService';
 import { AccountAvatar } from '../account/AccountAvatar';
 import { AccountViewState } from '../account/AccountViewState';
-import { CacheView } from '../data/CacheService';
+import { CacheService, CacheView } from '../data/CacheService';
 
 const DOMAIN: number = 0x0001;
 const TAG: string = 'WeiboHN';
@@ -233,6 +234,9 @@ struct MuteNavigation {
   onPageShow(): void {
     this.pageVisible = true;
     this.syncSideKey();
+    // 缓存读数单点触发（批 #76 第三轮用户读数）：宽形态主从分栏不经过 SettingsHome，
+    // 存储行右端值会停在初值「—」；readStats 收到这个形态无关的单点，SettingsHome 的重复触发已删。
+    CacheService.readStats(this.cacheView);
     // 回前台对账（评审第 2 轮发现 13）：后台期间形态变化且平台派发了事件时，syncZoom 只写了
     // store.zoom（前台门挡住推送），回前台重算相等、返回 false，这里补一发；平台没派发事件时
     // store.zoom 仍是旧值，syncZoom 重算有变、自己推掉并返回 true，这里不再推——一次回前台
@@ -529,6 +533,14 @@ struct MuteNavigation {
         this.publish();
         // 侧键开关可能刚变：让订阅状态跟上来（关掉时立刻退订，不等下一次切页）
         this.syncSideKey();
+      },
+      // 帮助钮随形态分叉（批 #76 评审 #1）：宽形态且分栏在场走内层下钻栈，否则推外层路由栈
+      onOpenHelp: () => {
+        if (viewportGate.wide && settingsPane.stack !== null) {
+          settingsPane.drillTo(PanePage.HELP);
+          return;
+        }
+        this.pathStack.pushPathByName(ROUTE_HELP, null);
       },
       onSwitchAccount: (id: string) => {
         this.accountActions().switchAccount(id);

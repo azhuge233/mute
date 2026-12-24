@@ -1,8 +1,7 @@
 import { AccountMeta } from '../../account/AccountService';
 import { AccountViewState } from '../../account/AccountViewState';
-import { CacheService, CacheView } from '../../data/CacheService';
+import { CacheView } from '../../data/CacheService';
 import { MuteStore } from '../../store/MuteStore';
-import { viewportGate } from '../../store/ViewportGate';
 import { FONT_HINT, LINE_HEIGHT_HINT } from '../../theme/TypeScale';
 import { EntryRow, PADDING_H, ROW_HEIGHT } from './SettingsRow';
 
@@ -43,15 +42,6 @@ export struct SettingsHome {
   @Event onOpen: (target: SettingsTarget) => void = (target: SettingsTarget) => {
   };
 
-  /**
-   * 进主设置页读一次（设计 §2.7.7「读数时机」三个时刻的第一个）：入口行右端要用这个数。
-   * 从存储子页回来时本页不重建（设计 §2.7.3），那一次的变化由存储页写进同一个 `CacheView` 后直接重绘。
-   * 不 `await`：读回来时 `CacheView` 的 `@Trace` 字段自己触发重绘，本页没有下一步要等这个数。
-   */
-  aboutToAppear(): void {
-    CacheService.readStats(this.cacheView);
-  }
-
   // ---- 账号名读取（设计 §2.7.4）----
 
   /** 账号入口右端的值：当前账号名；没保存过账号时留空，不编一个名字。 */
@@ -63,40 +53,20 @@ export struct SettingsHome {
 
   @Builder
   entryBlock() {
+    // 单列入口行（批 #76）：宽形态 3/2 分列分支退役——宽形态首页由主从分栏
+    // （`SettingsPane.ets`）取代，本页只在窄形态出现；五项入口回到一列。
     Column({ space: SECTION_GAP }) {
-      // 宽形态双列（需求 F18 / 设计 §2.7.10，批 #74）：五项入口左右对称分列（3 / 2）；
-      // 直板机与折叠态走 else 单列、零改动——门禁是折叠屏展开态，不是宽度阈值。
-      if (viewportGate.wide) {
-        Row({ space: SECTION_GAP }) {
-          Column({ space: SECTION_GAP }) {
-            this.rowAppearance()
-            this.rowRules()
-            this.rowAccount()
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-          Column({ space: SECTION_GAP }) {
-            this.rowStorage()
-            this.rowAbout()
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-        }
-        .width('100%')
-        .alignItems(VerticalAlign.Top)
-      } else {
-        this.rowAppearance()
-        this.rowRules()
-        this.rowAccount()
-        this.rowStorage()
-        this.rowAbout()
-      }
+      this.rowAppearance()
+      this.rowRules()
+      this.rowAccount()
+      this.rowStorage()
+      this.rowAbout()
       this.statementBlock()
     }
     .width('100%')
   }
 
-  // ---- 五个入口行（宽形态下进左 / 右列，窄态进单列；行本体零改动）----
+  // ---- 五个入口行（行本体零改动）----
 
   @Builder
   rowAppearance() {

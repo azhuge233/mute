@@ -1,5 +1,4 @@
 import { MuteStore, RuleChange } from '../../store/MuteStore';
-import { viewportGate } from '../../store/ViewportGate';
 import { ComboRule } from '../../data/RuleData';
 import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
@@ -64,9 +63,6 @@ export struct ComboPage {
   @Local editText: string = '';
   /** 列表控制器：左滑动作点完要收起已展开的条目。 */
   private scroller: ListScroller = new ListScroller();
-  /** 宽形态双列的两个列控制器（需求 F18 / 设计 §2.7.10，批 #74）：收起左滑要两列都收。 */
-  private scrollerL: ListScroller = new ListScroller();
-  private scrollerR: ListScroller = new ListScroller();
 
   /**
    * 进页复位搜索态：`RuleSearchState` 活在应用生命周期里（标题栏要读它）。
@@ -98,29 +94,6 @@ export struct ComboPage {
     } catch (error) {
       // 列表还没绑上时平台会拒（100004）：此时也没有展开的条目可收，忽略即可
     }
-    try {
-      this.scrollerL.closeAllSwipeActions();
-    } catch (error) {
-      // 窄态下宽形态的两个列表没绑上，同上一行忽略
-    }
-    try {
-      this.scrollerR.closeAllSwipeActions();
-    } catch (error) {
-      // 同上一行
-    }
-  }
-
-  /** 宽形态双列的分界（需求 F18）：左列取前半（向上取整）、右列取其余；窄态不用。 */
-  private splitAt(): number {
-    return Math.ceil(this.visible().length / 2);
-  }
-
-  private leftItems(): ComboRule[] {
-    return this.visible().slice(0, this.splitAt());
-  }
-
-  private rightItems(): ComboRule[] {
-    return this.visible().slice(this.splitAt());
   }
 
   private startEdit(item: ComboRule): void {
@@ -306,69 +279,29 @@ export struct ComboPage {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      if (viewportGate.wide) {
-        // 宽形态双列（需求 F18 / 设计 §2.7.10，批 #74）：搜索框（开时）全宽在上，
-        // 列表左右对称分两个 List（左滑动作照挂每个 ListItem、两列各持一个 scroller）；
-        // 直板机与折叠态走 else 单 List、零改动。
-        Column({ space: GAP }) {
-          if (this.search.active) {
+      List({ space: GAP, scroller: this.scroller }) {
+        if (this.search.active) {
+          ListItem() {
             RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_combo_placeholder') })
           }
-          Row({ space: GAP }) {
-            List({ space: GAP, scroller: this.scrollerL }) {
-              ForEach(this.leftItems(), (item: ComboRule) => {
-                this.comboListItem(item)
-              }, (item: ComboRule) => item.uid + ':' + (item.enabled ? '1' : '0') + ':' + item.nickname)
-            }
-            .layoutWeight(1)
-            .height('100%')
-            .align(Alignment.Top)
-            List({ space: GAP, scroller: this.scrollerR }) {
-              ForEach(this.rightItems(), (item: ComboRule) => {
-                this.comboListItem(item)
-              }, (item: ComboRule) => item.uid + ':' + (item.enabled ? '1' : '0') + ':' + item.nickname)
-            }
-            .layoutWeight(1)
-            .height('100%')
-            .align(Alignment.Top)
-          }
-          .width('100%')
-          .layoutWeight(1)
-          .alignItems(VerticalAlign.Top)
         }
-        .width('100%')
-        .height('100%')
-        .padding({
-          left: PADDING_H,
-          right: PADDING_H,
-          top: PADDING_V,
-          bottom: ROW_HEIGHT
-        })
-      } else {
-        List({ space: GAP, scroller: this.scroller }) {
-          if (this.search.active) {
-            ListItem() {
-              RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_combo_placeholder') })
-            }
-          }
-          if (this.visible().length > 0) {
-            // 键里带 `enabled` 与 `nickname`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
-            // `store.reload()` 换回旧值时 Toggle 要跟着回退；`nickname` 管手动改名与导入覆盖。
-            ForEach(this.visible(), (item: ComboRule) => {
-              this.comboListItem(item)
-            }, (item: ComboRule) => item.uid + ':' + (item.enabled ? '1' : '0') + ':' + item.nickname)
-          }
+        if (this.visible().length > 0) {
+          // 键里带 `enabled` 与 `nickname`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
+          // `store.reload()` 换回旧值时 Toggle 要跟着回退；`nickname` 管手动改名与导入覆盖。
+          ForEach(this.visible(), (item: ComboRule) => {
+            this.comboListItem(item)
+          }, (item: ComboRule) => item.uid + ':' + (item.enabled ? '1' : '0') + ':' + item.nickname)
         }
-        .width('100%')
-        .height('100%')
-        .align(Alignment.Top)
-        .padding({
-          left: PADDING_H,
-          right: PADDING_H,
-          top: PADDING_V,
-          bottom: ROW_HEIGHT
-        })
       }
+      .width('100%')
+      .height('100%')
+      .align(Alignment.Top)
+      .padding({
+        left: PADDING_H,
+        right: PADDING_H,
+        top: PADDING_V,
+        bottom: ROW_HEIGHT
+      })
 
       if (this.store.combos.length === 0) {
         EmptyNotice({ text: $r('app.string.combo_empty') })

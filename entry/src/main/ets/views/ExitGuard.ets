@@ -3,12 +3,15 @@ import { promptAction, UIContext } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { ROUTE_SETTINGS } from './settings/SettingsRoutes';
+import { settingsPane } from './settings/SettingsPane';
 
 const DOMAIN: number = 0x0001;
 const TAG: string = 'WeiboHN';
 
 /**
  * 返回键的处理顺序（需求 F1、设计 §8「返回键」）：
+ * ⓪ 宽形态主从分栏下，设置页在栈顶且右栏有下钻史（批 #76）时先退一层下钻；
  * ① 设置页在路由栈上（`NavPathStack.size() > 0`）先 `pop()`；
  * ② `accessBackward()` 为真就回网页历史；
  * ③ 都到顶弹二次确认，确认后 `UIAbilityContext.terminateSelf()`。
@@ -34,6 +37,16 @@ export class ExitGuard {
    * 应用会直接退出，绕过二次确认。
    */
   handleBack(ui: UIContext): boolean {
+    // ⓪ 宽主从分栏的下钻栈（需求 F18 改版，批 #76）：栈顶是设置页且右栏有下钻史时先退一层。
+    // 实测（批 #76）：NavDestination 在栈顶时系统返回键由 Navigation 自己消费、不走页级
+    // `onBackPress`，下钻退出的主钩子是设置目标的 `onBackPressed`（`SettingsRoutes.ets`）；
+    // 这一步是双保险：若某条返回路径走到页级 `onBackPress`，同样先退下钻。
+    // 窄形态下钻栈恒空，这一步恒不触发——「窄态零改动」由数据流保证。
+    const names: string[] = this.pathStack.getAllPathName();
+    if (names.length > 0 && names[names.length - 1] === ROUTE_SETTINGS && settingsPane.drilled) {
+      settingsPane.popDrill();
+      return true;
+    }
     if (this.pathStack.size() > 0) {
       this.pathStack.pop();
       return true;

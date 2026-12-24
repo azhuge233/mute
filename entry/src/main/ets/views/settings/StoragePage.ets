@@ -45,7 +45,7 @@ export struct StoragePage {
     this.refresh();
   }
 
-  /** 进子页读一次（设计 §2.7.7「读数时机」三个时刻中的第二个）。 */
+  /** 进子页读一次（设计 §2.7.7「读数时机」四时刻中的第三个）。 */
   private async refresh(): Promise<void> {
     this.beforeBytes = await CacheService.readStats(this.cacheView);
   }

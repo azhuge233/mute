@@ -65,7 +65,7 @@ export class CacheService {
   /**
    * 读一次系统统计并写进 `CacheView`，返回缓存字节数（读失败返回 `undefined`）。
    *
-   * 三个时刻各调一次（设计 §2.7.7「读数时机」）：进主设置页、进存储子页、清理完成后。
+   * 四个时刻各调一次（设计 §2.7.7「读数时机」）：进前台（`onPageShow`，形态无关单点）、进设置（目的地 `onShown`，批 #77）、进存储子页、清理完成后。
    * 读失败把三格都写成 `—` 并留错误码：一次都没取到与读失败同形，不写一个默认的 `0 B`。
    */
   static async readStats(view: CacheView): Promise<number | undefined> {

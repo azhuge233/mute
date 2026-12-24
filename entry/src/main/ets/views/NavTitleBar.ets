@@ -1,5 +1,6 @@
 import {
   BlurStrategy,
+  hdsMaterial,
   HdsNavigationMenuItemOptions,
   HdsNavigationTitleBarOptions,
   HdsTitleBarContentStyle,
@@ -20,6 +21,9 @@ import {
  * 账号按钮的真头像（设计 §2.5 / A18）：菜单项图标的类型是 `IconType = ResourceStr | SymbolGlyphModifier | PixelMap`
  * （SDK 原文，§1.4 已核），所以头像直接走 `PixelMap`，不需要 `content` 自绘回落。传进来的这张已由
  * `account/AvatarMask.ts` 裁成圆形（A28）；没有头像文件或解码失败时传 `undefined`，退回系统符号——不显示破图。
+ *
+ * 沉浸光感（批 #76 第三轮裁定：全应用统一）：`systemMaterialEffect` 与设置域标题栏同一口径开 IMMERSIVE，
+ * 主页面标题栏三钮随之带光感（用户 2026-12-24 裁定，覆盖旧「仅宽屏态」约束）。
  *
  * 沉浸与滚动样式：`originalStyle` / `scrollEffectStyle` 两档都配内容色，滚动渐变与模糊不做（设计 §8、D14）。
  * 两处**显式关掉**，不靠默认值：`enableScrollEffect` 的声明默认值是 `true`、`blurStrategy` 的默认值是
@@ -77,7 +81,8 @@ export function muteTitleBar(onAccount: () => void, onSettings: () => void, onRe
       originalStyle: { contentStyle: contentStyle },
       scrollEffectStyle: { contentStyle: contentStyle },
       scrollEffectOpts: { enableScrollEffect: false },
-      blurStrategy: BlurStrategy.DISABLE
+      blurStrategy: BlurStrategy.DISABLE,
+      systemMaterialEffect: { materialType: hdsMaterial.MaterialType.IMMERSIVE }
     }
   };
   return options;

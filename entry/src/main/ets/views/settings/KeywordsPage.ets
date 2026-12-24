@@ -1,5 +1,4 @@
 import { MuteStore, RuleChange } from '../../store/MuteStore';
-import { viewportGate } from '../../store/ViewportGate';
 import { KeywordRule, normalizeKeyword } from '../../data/RuleData';
 import { Haptics } from '../Haptics';
 import { FONT_BODY, FONT_HINT } from '../../theme/TypeScale';
@@ -73,9 +72,6 @@ export struct KeywordsPage {
   private undoText: string = '';
   /** 列表控制器：左滑动作点完要收起已展开的条目，靠它 `closeAllSwipeActions()`（`Scroller` 没有这个方法，用 `ListScroller`）。 */
   private scroller: ListScroller = new ListScroller();
-  /** 宽形态双列的两个列控制器（需求 F18 / 设计 §2.7.10，批 #74）：收起左滑要两列都收。 */
-  private scrollerL: ListScroller = new ListScroller();
-  private scrollerR: ListScroller = new ListScroller();
 
   /**
    * 进页复位搜索态：本页的 `RuleSearchState` 由宿主持有（标题栏要读它），进页即清空 = 一次全新的打开。
@@ -107,29 +103,6 @@ export struct KeywordsPage {
     } catch (error) {
       // 列表还没绑上时平台会拒（100004）：此时也没有展开的条目可收，忽略即可
     }
-    try {
-      this.scrollerL.closeAllSwipeActions();
-    } catch (error) {
-      // 窄态下宽形态的两个列表没绑上，同上一行忽略
-    }
-    try {
-      this.scrollerR.closeAllSwipeActions();
-    } catch (error) {
-      // 同上一行
-    }
-  }
-
-  /** 宽形态双列的分界（需求 F18）：左列取前半（向上取整）、右列取其余；窄态不用。 */
-  private splitAt(): number {
-    return Math.ceil(this.visible().length / 2);
-  }
-
-  private leftItems(): KeywordRule[] {
-    return this.visible().slice(0, this.splitAt());
-  }
-
-  private rightItems(): KeywordRule[] {
-    return this.visible().slice(this.splitAt());
   }
 
   private add(): void {
@@ -366,77 +339,35 @@ export struct KeywordsPage {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      if (viewportGate.wide) {
-        // 宽形态双列（需求 F18 / 设计 §2.7.10，批 #74）：添加 / 搜索块全宽在上，
-        // 列表左右对称分两个 List（左滑动作照挂每个 ListItem、两列各持一个 scroller）；
-        // 直板机与折叠态走 else 单 List、零改动。
-        Column({ space: GAP }) {
-          if (this.search.active) {
+      List({ space: GAP, scroller: this.scroller }) {
+        if (this.search.active) {
+          ListItem() {
             RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_keyword_placeholder') })
-          } else {
+          }
+        } else {
+          ListItem() {
             this.addBlock()
           }
-          Row({ space: GAP }) {
-            List({ space: GAP, scroller: this.scrollerL }) {
-              ForEach(this.leftItems(), (item: KeywordRule) => {
-                this.keywordListItem(item)
-              }, (item: KeywordRule) => item.id + ':' + (item.enabled ? '1' : '0') + ':' + item.text)
-            }
-            .layoutWeight(1)
-            .height('100%')
-            .align(Alignment.Top)
-            List({ space: GAP, scroller: this.scrollerR }) {
-              ForEach(this.rightItems(), (item: KeywordRule) => {
-                this.keywordListItem(item)
-              }, (item: KeywordRule) => item.id + ':' + (item.enabled ? '1' : '0') + ':' + item.text)
-            }
-            .layoutWeight(1)
-            .height('100%')
-            .align(Alignment.Top)
-          }
-          .width('100%')
-          .layoutWeight(1)
-          .alignItems(VerticalAlign.Top)
         }
-        .width('100%')
-        .height('100%')
-        .padding({
-          left: PADDING_H,
-          right: PADDING_H,
-          top: PADDING_V,
-          bottom: ROW_HEIGHT
-        })
-      } else {
-        List({ space: GAP, scroller: this.scroller }) {
-          if (this.search.active) {
-            ListItem() {
-              RuleSearchBar({ state: this.search, placeholder: $r('app.string.search_keyword_placeholder') })
-            }
-          } else {
-            ListItem() {
-              this.addBlock()
-            }
-          }
-          if (this.visible().length > 0) {
-            // 键里带 `enabled` 与 `text`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
-            // `store.reload()` 换回旧值时 Toggle 要跟着回退；`text` 管编辑——改一条关键词时 `id` 与
-            // `enabled` 都不变，文本不进键，行就停在旧文本，编辑框也会拿旧 `item.text` 预填、
-            // 再保存一次把上次编辑静默撤销
-            ForEach(this.visible(), (item: KeywordRule) => {
-              this.keywordListItem(item)
-            }, (item: KeywordRule) => item.id + ':' + (item.enabled ? '1' : '0') + ':' + item.text)
-          }
+        if (this.visible().length > 0) {
+          // 键里带 `enabled` 与 `text`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
+          // `store.reload()` 换回旧值时 Toggle 要跟着回退；`text` 管编辑——改一条关键词时 `id` 与
+          // `enabled` 都不变，文本不进键，行就停在旧文本，编辑框也会拿旧 `item.text` 预填、
+          // 再保存一次把上次编辑静默撤销
+          ForEach(this.visible(), (item: KeywordRule) => {
+            this.keywordListItem(item)
+          }, (item: KeywordRule) => item.id + ':' + (item.enabled ? '1' : '0') + ':' + item.text)
         }
-        .width('100%')
-        .height('100%')
-        .align(Alignment.Top)
-        .padding({
-          left: PADDING_H,
-          right: PADDING_H,
-          top: PADDING_V,
-          bottom: ROW_HEIGHT
-        })
       }
+      .width('100%')
+      .height('100%')
+      .align(Alignment.Top)
+      .padding({
+        left: PADDING_H,
+        right: PADDING_H,
+        top: PADDING_V,
+        bottom: ROW_HEIGHT
+      })
 
       if (this.store.keywords.length === 0) {
         EmptyNotice({ text: $r('app.string.settings_keywords_empty') })
