@@ -32,7 +32,7 @@ const DOMAIN: number = 0x0001;
 const TAG: string = 'WeiboHN';
 /** 半屏弹层的高度（设计 §2.7.4「弹层是半屏（`SheetSize.MEDIUM`），高度由系统给」）。 */
 const SHEET_HEIGHT: SheetSize = SheetSize.MEDIUM;
-/** 整页缩放系数（批 #72 / 需求 F1 · A58）：折叠设备展开横屏时微博界面按比例缩小的档位。 */
+/** 整页缩放系数（批 #72 / 需求 F1 · A58）：形态缩放——折叠设备展开横屏时微博界面按比例缩小的档位；与用户缩放在 syncZoom 合成（批 #79 / D81）。 */
 const WIDE_ZOOM: number = 0.8;
 
 /**
@@ -170,16 +170,18 @@ struct MuteNavigation {
   }
 
   /**
-   * 整页按比例缩放（批 #72 / 需求 F1 · A58）：折叠设备**展开且横屏**时推 0.8，其余推 1。
-   * 折叠态与朝向每次现读 display；读不到（不可折叠 / 查询抛错）按 1——宁可没缩也不误缩。
-   * 变化才推：`publish()` 三条幂等推送走同一条通道，缩放不是用户设置、不进 store 落盘。
+   * 整页缩放合成值（批 #72 / 需求 F1 · A58；批 #79 起叠加用户缩放，设计 D81）：形态缩放——
+   * 折叠设备**展开且横屏**时 0.8，其余 1；合成值 = 形态缩放 × 用户缩放 / 100。
+   * 折叠态与朝向每次现读 display；读不到（不可折叠 / 查询抛错）形态按 1——宁可没缩也不误缩。
+   * 变化才推：`publish()` 三条幂等推送走同一条通道；用户缩放落 `settings.userZoomPercent`，
+   * 合成值只推不落盘。
    */
   private syncZoom(): boolean {
     const store: MuteStore | undefined = this.store;
     if (store === undefined) {
       return false;
     }
-    let next: number = 1;
+    let formZoom: number = 1;
     let foldable: boolean = false;
     let fold: number = -1;
     let w: number = 0;
@@ -191,13 +193,16 @@ struct MuteNavigation {
       w = d.width;
       h = d.height;
       if (foldable && fold === display.FoldStatus.FOLD_STATUS_EXPANDED && w > h) {
-        next = WIDE_ZOOM;
+        formZoom = WIDE_ZOOM;
       }
     } catch (error) {
-      next = 1;
+      formZoom = 1;
     }
-    hilog.info(DOMAIN, TAG, 'zoom sync: foldable=%{public}d fold=%{public}d w=%{public}d h=%{public}d next=%{public}f visible=%{public}d',
-      foldable, fold, w, h, next, this.pageVisible ? 1 : 0);
+    // 合成值 = 形态缩放 × 用户缩放 / 100（批 #79 / 设计 D81）：默认 100% 时与 1.8.0 一致；
+    // 用户缩放落 settings，合成值只推不落盘。
+    const next: number = formZoom * (store.settings.userZoomPercent / 100);
+    hilog.info(DOMAIN, TAG, 'zoom sync: foldable=%{public}d fold=%{public}d w=%{public}d h=%{public}d form=%{public}f user=%{public}d next=%{public}f visible=%{public}d',
+      foldable, fold, w, h, formZoom, store.settings.userZoomPercent, next, this.pageVisible ? 1 : 0);
     if (store.zoom !== next) {
       store.zoom = next;
       // 只在前台推：冷启动时 web 层还没挂上，展开横屏下这一次推送与窗口装配竞态（批 #73 的退出现场）；
@@ -530,6 +535,9 @@ struct MuteNavigation {
       cacheView: this.cacheView,
       onChanged: () => {
         this.applyTheme();
+        // 用户缩放可能刚变（批 #79 / D81）：先重算合成值再发布——syncZoom 把新合成值写进 store.zoom，
+        // publish 随 config 推出去；syncZoom 自己的前台推与这一发 publish 是同一条幂等通道，多一发不吃亏。
+        this.syncZoom();
         this.publish();
         // 侧键开关可能刚变：让订阅状态跟上来（关掉时立刻退订，不等下一次切页）
         this.syncSideKey();

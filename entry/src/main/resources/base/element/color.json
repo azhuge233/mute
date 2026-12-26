@@ -41,6 +41,10 @@
       "value": "#F0F1F3"
     },
     {
+      "name": "stepper_bg",
+      "value": "#F3F3F3"
+    },
+    {
       "name": "link_text",
       "value": "#0A59F7"
     }

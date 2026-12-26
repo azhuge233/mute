@@ -19,12 +19,13 @@ export enum TransferOutcome {
 }
 
 /**
-  * 导出文件里的 `settings`（设计 §2.4）：`mute.settings` 去掉 `autoClearCache` 与 `sideKeyScroll`。
+  * 导出文件里的 `settings`（设计 §2.4）：`mute.settings` 去掉五个本机偏好键——`autoClearCache`、
+  * `sideKeyScroll`、`hapticFeedback`、`webFontPercent`、`userZoomPercent`（批 #79 起后两键也剔除）。
   *
-  * 前者是本机的缓存策略，后者取决于目标设备的硬件能力，都不是用户的显示设置——换设备导入不该带走，
-  * 所以导出侧单独一个形状，而不是把整个 `MuteSettings` 交出去再把那两项删一层。导入侧不读这个块
-  * （覆盖只换两张规则表）。
- */
+  * 前三者不是用户的显示设置（本机缓存策略 / 目标设备硬件能力 / 本机马达），后两者是本机的观看偏好
+  * （平板上调好的缩放导入手机观感可能不好）——换设备导入都不该带走，所以导出侧单独一个形状，
+  * 而不是把整个 `MuteSettings` 交出去再把那几项删一层。导入侧不读这个块（覆盖只换两张规则表）。
+  */
 export interface ExportSettings {
   filterEnabled: boolean;
   colorMode: string;

@@ -41,6 +41,10 @@
       "value": "#2B2B2B"
     },
     {
+      "name": "stepper_bg",
+      "value": "#191919"
+    },
+    {
       "name": "link_text",
       "value": "#4092FF"
     }

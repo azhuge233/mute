@@ -267,13 +267,14 @@ export const ENGINE_SCRIPT: string = `
   }
 
   /**
-   * 整页按比例缩放（批 #72 / 需求 F1 · A58）：原生按折叠态与朝向算好、经配置 zoom 字段推来
-   * （只收 (0, 1] 内的数，其余按 1）。值落进 CSS 变量、由样式表里的 zoom 规则读——
+   * 整页按比例缩放（批 #72 / 需求 F1 · A58；批 #79 起叠加用户缩放，设计 D81）：原生把形态缩放 × 用户缩放 / 100
+   * 合成后经配置 zoom 字段推来（只收 (0, 4] 内的数，其余按 1——上界从 (0, 1] 放宽是因为用户缩放可大于 1，
+   * 旧判据会把 1.05 静默按 1 处理）。值落进 CSS 变量、由样式表里的 zoom 规则读——
    * 引擎不写内联几何，与占位条带同一条纪律。缩放作用于 html 根节点：文字、图片与站点
    * 布局一起等比缩小；时间线单列与条带规则都在缩放后的坐标里跟着走，不另换算。
    */
   function applyZoom(z) {
-    var v = (typeof z === 'number' && z > 0 && z <= 1) ? z : 1;
+    var v = (typeof z === 'number' && z > 0 && z <= 4) ? z : 1;
     pendingZoom = v;
     // 文档还在 loading 时不碰 DOM（与 applyTheme 同门，设计 §2.3 注入时机边界）：document-start 期
     // applyConfig 可能早于 DOMContentLoaded 到达，值先记进 pendingZoom，boot() 补落一次。
@@ -729,7 +730,8 @@ export const ENGINE_SCRIPT: string = `
   /**
    * 载荷「不合法」的判据（设计 §2.3 第 12 条 / §2.12.2）：五样缺任一样即拒——filterEnabled 是布尔、
    * keywords / authors / combos 是数组、colorMode 是字符串。这五样是拒收判据；载荷另带 zoom
-   * （批 #72），不进判据（缺键或非 (0,1] 一律按 1，applyZoom 同口径）。authors 每项还要
+   * （批 #72），不进判据（缺键或非 (0,4] 一律按 1，applyZoom 同口径；批 #79 放宽上界——用户缩放可大于 1）。
+   * authors 每项还要
    * uid / name 都是字符串（D79）。
    * combos 还要逐项验形状（uid / name 是字符串、keywords 是字符串数组）：空对象尤其不能当「清空全部规则」——
    * 清空发的是五样齐全、三张规则表为空的载荷；把空对象收成空规则，「规则已清空」就成了一次没有发生过的动作。

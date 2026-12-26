@@ -1,11 +1,11 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { COLOR_MODE_AUTO, COLOR_MODE_DARK, COLOR_MODE_LIGHT } from '../../data/RuleData';
+import { COLOR_MODE_AUTO, COLOR_MODE_DARK, COLOR_MODE_LIGHT, PAGE_ZOOM_MAX, PAGE_ZOOM_MIN, PERCENT_DEFAULT, WEB_FONT_MAX, WEB_FONT_MIN } from '../../data/RuleData';
 import { MuteStore, RuleChange } from '../../store/MuteStore';
 import { viewportGate, WIDE_CONTENT_MAX } from '../../store/ViewportGate';
 import { forceDarkSwitchEnabled } from '../../theme/ThemePolicy';
 import { showSaveFailedToast } from '../Toast';
 import { SideKeyState } from '../SideKeyScroll';
-import { ChoiceRow, PADDING_H, ROW_HEIGHT, SwitchRow } from './SettingsRow';
+import { ChoiceRow, PADDING_H, ROW_HEIGHT, StepperRow, SwitchRow } from './SettingsRow';
 
 const DOMAIN: number = 0x0001;
 const TAG: string = 'WeiboHN';
@@ -43,6 +43,24 @@ export struct AppearancePage {
 
   private setForceWebDark(enabled: boolean): void {
     if (!this.store.setForceWebDark(enabled)) {
+      showSaveFailedToast(this.getUIContext());
+      return;
+    }
+    this.onChanged();
+  }
+
+  /** 网页字体大小（需求 F19 / 设计 §2.7.1，批 #79）：写失败提示并退回原值，与旁边各行同一口径。 */
+  private setWebFontPercent(value: number): void {
+    if (!this.store.setWebFontPercent(value)) {
+      showSaveFailedToast(this.getUIContext());
+      return;
+    }
+    this.onChanged();
+  }
+
+  /** 页面缩放（需求 F20 / 设计 §2.7.1，批 #79）：写失败提示并退回原值；合成推送在宿主 syncZoom。 */
+  private setUserZoomPercent(value: number): void {
+    if (!this.store.setUserZoomPercent(value)) {
       showSaveFailedToast(this.getUIContext());
       return;
     }
@@ -180,7 +198,33 @@ export struct AppearancePage {
               this.setForceWebDark(value);
             }
           })
-          // 第三行：触感反馈（F15）——排在侧键之前：马达几乎所有鸿蒙设备都有，智控键的普及度没那么广，
+          // 第三行：网页字体大小（F19，批 #79）——颜色、字体、缩放是「读起来什么样」的一组，排在颜色族之后
+          StepperRow({
+            label: $r('app.string.settings_web_font'),
+            inputId: 'web-font-stepper',
+            value: this.store.settings.webFontPercent,
+            min: WEB_FONT_MIN,
+            max: WEB_FONT_MAX,
+            step: 5,
+            resetValue: PERCENT_DEFAULT,
+            onCommit: (value: number) => {
+              this.setWebFontPercent(value);
+            }
+          })
+          // 第四行：页面缩放（F20，批 #79）——与字体行同形；生效值 = 形态缩放 × 本值 / 100（宿主 syncZoom 合成）
+          StepperRow({
+            label: $r('app.string.settings_page_zoom'),
+            inputId: 'page-zoom-stepper',
+            value: this.store.settings.userZoomPercent,
+            min: PAGE_ZOOM_MIN,
+            max: PAGE_ZOOM_MAX,
+            step: 5,
+            resetValue: PERCENT_DEFAULT,
+            onCommit: (value: number) => {
+              this.setUserZoomPercent(value);
+            }
+          })
+          // 第五行：触感反馈（F15）——排在侧键之前：马达几乎所有鸿蒙设备都有，智控键的普及度没那么广，
           // 越普遍的能力越靠上
           SwitchRow({
             label: $r('app.string.settings_haptic_feedback'),
@@ -190,7 +234,7 @@ export struct AppearancePage {
               this.setHapticFeedback(value);
             }
           })
-          // 第四行：侧键滑动（F13）——设备不支持时置灰并写明原因，与上一行同一形状
+          // 第六行：侧键滑动（F13）——设备不支持时置灰并写明原因，与上一行同一形状
           SwitchRow({
             label: $r('app.string.settings_side_key_scroll'),
             desc: $r('app.string.settings_side_key_scroll_desc'),
@@ -219,5 +263,11 @@ export struct AppearancePage {
     .height('100%')
     .align(Alignment.Top)
     .backgroundColor($r('app.color.page_bg'))
+    // 点页面任意位置退出行内输入态（批 #79 反馈第 4 条）：clearFocus 让正在输入的框失焦，
+    // 它的 `onBlur` 走 `submitEdit`（合法提交、非法退回），键盘随失焦收起。可交互控件（Select/Toggle/±/数字）
+    // 自行消费各自的点击，不受这一发影响。
+    .onClick(() => {
+      this.getUIContext().getFocusController().clearFocus();
+    })
   }
 }

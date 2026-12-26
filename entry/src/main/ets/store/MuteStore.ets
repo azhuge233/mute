@@ -7,7 +7,12 @@ import {
   KeywordRule,
   MuteSettings,
   normalizeKeyword,
-  RuleData
+  PAGE_ZOOM_MAX,
+  PAGE_ZOOM_MIN,
+  percentOr,
+  RuleData,
+  WEB_FONT_MAX,
+  WEB_FONT_MIN
 } from '../data/RuleData';
 import { ExportSettings } from '../data/Transfer';
 import { ComboMerge, ComboStore } from './ComboStore';
@@ -47,8 +52,8 @@ export class MuteStore {
   @Trace systemDark: boolean = false;
 
   /**
-   * 整页按比例缩放（批 #72 / 需求 F1 · A58）：**不落盘**——与 `systemDark` 同类系统态：
-   * 由宿主按折叠态与朝向算（折叠设备展开横屏 0.8、其余 1），不是用户偏好。
+   * 整页缩放合成值（批 #72 / 需求 F1 · A58；批 #79 起 = 形态缩放 × 用户缩放 / 100，设计 D81）：
+   * **不落盘**——用户偏好落 `settings.userZoomPercent`，这里是宿主按形态与用户值合成后的推送值。
    */
   @Trace zoom: number = 1;
 
@@ -94,7 +99,8 @@ export class MuteStore {
   setFilterEnabled(enabled: boolean): boolean {
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: enabled, colorMode: s.colorMode, forceWebDark: s.forceWebDark,
-      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback });
+      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback,
+      webFontPercent: s.webFontPercent, userZoomPercent: s.userZoomPercent });
   }
 
   /** 三模式只认三个合法值：不认识的值不落盘，按非法入参返回，与写失败分开报。 */
@@ -105,7 +111,8 @@ export class MuteStore {
     }
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: mode, forceWebDark: s.forceWebDark,
-      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback })
+      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback,
+      webFontPercent: s.webFontPercent, userZoomPercent: s.userZoomPercent })
       ? RuleChange.OK
       : RuleChange.WRITE_FAILED;
   }
@@ -113,7 +120,8 @@ export class MuteStore {
   setForceWebDark(enabled: boolean): boolean {
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode, forceWebDark: enabled,
-      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback });
+      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback,
+      webFontPercent: s.webFontPercent, userZoomPercent: s.userZoomPercent });
   }
 
   /**
@@ -124,7 +132,7 @@ export class MuteStore {
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode,
       forceWebDark: s.forceWebDark, autoClearCache: enabled, sideKeyScroll: s.sideKeyScroll,
-      hapticFeedback: s.hapticFeedback });
+      hapticFeedback: s.hapticFeedback, webFontPercent: s.webFontPercent, userZoomPercent: s.userZoomPercent });
   }
 
   /**
@@ -135,7 +143,7 @@ export class MuteStore {
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode,
       forceWebDark: s.forceWebDark, autoClearCache: s.autoClearCache, sideKeyScroll: enabled,
-      hapticFeedback: s.hapticFeedback });
+      hapticFeedback: s.hapticFeedback, webFontPercent: s.webFontPercent, userZoomPercent: s.userZoomPercent });
   }
 
   /**
@@ -146,7 +154,38 @@ export class MuteStore {
     const s: MuteSettings = this.settings;
     return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode,
       forceWebDark: s.forceWebDark, autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll,
-      hapticFeedback: enabled });
+      hapticFeedback: enabled, webFontPercent: s.webFontPercent, userZoomPercent: s.userZoomPercent });
+  }
+
+  /**
+   * 网页字体大小（设计 §2.7.1 / 需求 F19，批 #79）：落 `mute.settings` 的 `webFontPercent`，默认 100。
+    * 只收 50–200 的整数（业务门）：越界 / 非整数不落盘，按盘重读退回原值，界面跟着回到真实值。
+   */
+  setWebFontPercent(value: number): boolean {
+    if (percentOr(value, WEB_FONT_MIN, WEB_FONT_MAX) !== value) {
+      this.reload();
+      return false;
+    }
+    const s: MuteSettings = this.settings;
+    return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode, forceWebDark: s.forceWebDark,
+      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback,
+      webFontPercent: value, userZoomPercent: s.userZoomPercent });
+  }
+
+  /**
+   * 用户页面缩放（设计 §2.7.1 / 需求 F20，批 #79）：落 `mute.settings` 的 `userZoomPercent`，默认 100。
+   * 只收 50–300 的整数（业务门）：越界 / 非整数不落盘，按盘重读退回原值。
+   * 合成推送在宿主 `syncZoom`（形态缩放 × 本值 / 100，设计 D81），本 setter 只落盘。
+   */
+  setUserZoomPercent(value: number): boolean {
+    if (percentOr(value, PAGE_ZOOM_MIN, PAGE_ZOOM_MAX) !== value) {
+      this.reload();
+      return false;
+    }
+    const s: MuteSettings = this.settings;
+    return this.saveSettings({ filterEnabled: s.filterEnabled, colorMode: s.colorMode, forceWebDark: s.forceWebDark,
+      autoClearCache: s.autoClearCache, sideKeyScroll: s.sideKeyScroll, hapticFeedback: s.hapticFeedback,
+      webFontPercent: s.webFontPercent, userZoomPercent: value });
   }
 
   // ---- 关键词（需求 F2 / F6）----
@@ -482,9 +521,10 @@ export class MuteStore {
   }
 
   /**
-   * 导出的设置：**显式剔除** `autoClearCache`、`sideKeyScroll` 与 `hapticFeedback`（设计 §2.4）。
-   * 前者是本机的缓存策略，中者是本机侧键能力偏好，后者也是本机偏好（换设备马达不同）——换设备导入不该带走。
-   * 导出处不走 `this.settings` 直接交出去，就是为了让这项剔除只有一处，不靠每个调用方记得剥一层。
+   * 导出的设置：**显式剔除**五个本机偏好键（设计 §2.4 / 批 #79）——`autoClearCache`（本机缓存策略）、
+   * `sideKeyScroll`（本机侧键能力偏好）、`hapticFeedback`（本机马达）、`webFontPercent` 与 `userZoomPercent`
+   * （本机观看偏好）——换设备导入不该带走。导出处不走 `this.settings` 直接交出去，就是为了让这项剔除
+   * 只有一处，不靠每个调用方记得剥一层。
    */
   exportSettings(): ExportSettings {
     const s: MuteSettings = this.settings;

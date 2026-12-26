@@ -113,6 +113,18 @@
       "value": "跟随系统明暗"
     },
     {
+      "name": "settings_web_font",
+      "value": "网页字体大小"
+    },
+    {
+      "name": "settings_page_zoom",
+      "value": "页面缩放"
+    },
+    {
+      "name": "settings_stepper_reset",
+      "value": "恢复默认"
+    },
+    {
       "name": "settings_appearance",
       "value": "外观与行为"
     },

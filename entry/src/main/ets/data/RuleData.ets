@@ -33,6 +33,10 @@ export const COLOR_MODE_DARK: string = 'dark';
  *
  * `hapticFeedback` 是触感反馈总开关（需求 F15 / 设计 §8），默认开；它也是本机偏好（换设备马达不同），
  * 导出时一并剔除。
+ *
+  * `webFontPercent` 是网页字体大小（需求 F19 / 设计 §2.7.1，批 #79），默认 100、范围 50–200；
+ * `userZoomPercent` 是用户页面缩放（需求 F20 / 设计 §2.7.1，批 #79），默认 100、范围 50–300。
+ * 两者都是本机观看偏好，导出时一并剔除；盘上缺键、非整数或越界回默认 100（`percentOr`）。
  */
 export interface MuteSettings {
   filterEnabled: boolean;
@@ -41,6 +45,8 @@ export interface MuteSettings {
   autoClearCache: boolean;
   sideKeyScroll: boolean;
   hapticFeedback: boolean;
+  webFontPercent: number;
+  userZoomPercent: number;
 }
 
 /** `mute.keywords` 的一条（设计 §2.4）。`text` 是规范化之后的文本。 */
@@ -91,6 +97,8 @@ interface RawSettings {
   autoClearCache?: boolean;
   sideKeyScroll?: boolean;
   hapticFeedback?: boolean;
+  webFontPercent?: number;
+  userZoomPercent?: number;
 }
 
 interface RawKeyword {
@@ -122,13 +130,31 @@ interface RawCombo {
 export function defaultSettings(): MuteSettings {
   return {
     filterEnabled: true, colorMode: COLOR_MODE_AUTO, forceWebDark: true, autoClearCache: false, sideKeyScroll: true,
-    hapticFeedback: true
+    hapticFeedback: true, webFontPercent: PERCENT_DEFAULT, userZoomPercent: PERCENT_DEFAULT
   };
 }
 
 /** 三模式里只认这三个值；盘上写了别的（旧版本、手改）按默认「跟随系统」处理。 */
 export function isKnownColorMode(mode: string): boolean {
   return mode === COLOR_MODE_AUTO || mode === COLOR_MODE_LIGHT || mode === COLOR_MODE_DARK;
+}
+
+/** 百分比键的区间与默认值（设计 §2.4 / §2.7.1，批 #79；字体区间按用户 2026-12-27 反馈拓宽）：网页字体 50–200、页面缩放 50–300，默认都 100。 */
+export const WEB_FONT_MIN: number = 50;
+export const WEB_FONT_MAX: number = 200;
+export const PAGE_ZOOM_MIN: number = 50;
+export const PAGE_ZOOM_MAX: number = 300;
+export const PERCENT_DEFAULT: number = 100;
+
+/**
+ * 盘上读回的百分比：只认区间内的整数；缺键、非整数或越界一律回默认 100（设计 §2.4 / 批 #79）。
+ * `MuteStore` 的两个 setter 也用同一把尺挡非法入参——界面上有、盘上没有或盘上是脏值，是最坏的一种「成功」。
+ */
+export function percentOr(raw: number | undefined, min: number, max: number): number {
+  if (raw === undefined || !Number.isInteger(raw) || raw < min || raw > max) {
+    return PERCENT_DEFAULT;
+  }
+  return raw;
 }
 
 /**
@@ -269,6 +295,9 @@ function parseSettings(raw: string): MuteSettings {
   out.sideKeyScroll = typeof parsed.sideKeyScroll === 'boolean' ? parsed.sideKeyScroll : out.sideKeyScroll;
   // 同上：触感反馈缺键按默认「开」（需求 F15）
   out.hapticFeedback = typeof parsed.hapticFeedback === 'boolean' ? parsed.hapticFeedback : out.hapticFeedback;
+  // 两个百分比键（批 #79）：缺键、非整数或越界回默认 100（设计 §2.4）
+  out.webFontPercent = percentOr(parsed.webFontPercent, WEB_FONT_MIN, WEB_FONT_MAX);
+  out.userZoomPercent = percentOr(parsed.userZoomPercent, PAGE_ZOOM_MIN, PAGE_ZOOM_MAX);
   const mode: string = typeof parsed.colorMode === 'string' ? parsed.colorMode : '';
   out.colorMode = isKnownColorMode(mode) ? mode : COLOR_MODE_AUTO;
   return out;

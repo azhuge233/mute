@@ -392,6 +392,15 @@ export struct MuteWeb {
     return this.store !== undefined ? this.store.settings.hapticFeedback : true;
   }
 
+  /**
+   * 网页字体大小（需求 F19 / 设计 §2.7.1，批 #79）：`Web` 的 `textZoomRatio` 属性（SDK `web.d.ts`——
+   * 整数百分比、默认 100；文本缩放、图片不放大）。`store` 缺席时落与 `data/RuleData.ets` 默认值相同的 100。
+   * 登录页与时间线同一组件、同受此值。
+   */
+  private webFontPercent(): number {
+    return this.store !== undefined ? this.store.settings.webFontPercent : 100;
+  }
+
   build() {
     Web({ src: HOME_URL, controller: this.controller })
       .javaScriptAccess(true)
@@ -415,6 +424,9 @@ export struct MuteWeb {
       // 系统那一份长按振动（设计 §8 / 需求 F15）：ArkWeb 的文本选择自带振动、默认开启，
       // 不接开关的话「关了触感反馈但长按正文还震」——两项必须同一个值，否则开关只说了一半
       .enableHapticFeedback(this.hapticFeedbackOn())
+      // 网页字体大小（需求 F19 / 设计 §2.7.1 / D80，批 #79）：textZoomRatio 缩放网页文本、图片不放大；
+      // 属性变化重渲染、不重载页面。默认 100 与现版一致。
+      .textZoomRatio(this.webFontPercent())
       // 触点通道（设计 §2.8 / D29）：每次触摸都把最新触点交上去，长按菜单拿它当锚点。
       // 手指抬起时 `touches` 为空，保留上一次的值——锚点是「按下时那一处」，不是抬起处。
       .onTouch((event: TouchEvent) => {
