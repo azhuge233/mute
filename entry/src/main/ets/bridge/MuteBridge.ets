@@ -48,20 +48,21 @@ const EMPTY_CONTEXT: LongPressContext = { kind: '', selection: '', link: '', uid
  * 它存在的唯一理由是给 `onContextMenuShow` 的同步回调补页面侧才知道的 uid 与 kind，而该回调在本机
  * 一次都不触发（§1 读数二），上下文改由 `onLongPress('selection', …)` 送达（§2.2 末段）。
  *
- * 四个回调由宿主接走（桥不认识界面）：
+ * 五个回调由宿主接走（桥不认识界面）：
  *  - `onReady`：引擎装好了，宿主把当前规则与配色推回去（设计 §2.3 第 11 条）；
  *  - `onEngineError`：引擎上报错误码，宿主按 code 挂对应的横幅（设计 §2.3 第 12 条：`core-missing` /
  *    `config-rejected` 各一条，不合并成一条——两者的归因与修复路径不同）；
  *  - `onCardLongPress`：页面判定的卡片类长按（B 路径），宿主在触点弹自绘菜单；
- *  - `onNavigated`：站内地址变了（SPA 不发整页加载），宿主把它接进与 `onPageEnd` 同一个判定。
+ *  - `onNavigated`：站内地址变了（SPA 不发整页加载），宿主把它接进与 `onPageEnd` 同一个判定；
+ *  - `onManageRules`：条带「管理」按钮被点（批 #82 / 设计 §2.3 第 23 条），宿主直达屏蔽规则页。
  *
  * 另有一条推送回执 `onPushDelivered`：只有 `applyConfig` 被页面接下（页面回 `'ok'`）才回调一次，
  * 宿主据此撤横幅（设计 §2.3 第 12 条的清除条件：按页面回执撤，不按推送发出撤）。
  *
- * 日志边界（日志不打印 Cookie、uid、关键词、正文）：
+ * 日志边界（日志不打印 Cookie、uid、关键字、正文）：
  *  - 长按与选区的上下文只进内存（`LongPressCache` 两格），这里没有任何日志；
  *  - `reportEvent` 只打事件类型与载荷长度；`engine-error` 的载荷是固定形状的错误码，原样记下；
- *  - 推送的脚本里带着关键词原文，失败只打标签与错误码，不打脚本本身。
+ *  - 推送的脚本里带着关键字原文，失败只打标签与错误码，不打脚本本身。
  */
 export class MuteBridge {
   /**
@@ -105,6 +106,9 @@ export class MuteBridge {
   /** 站内地址变了（D38 的触发 ②）：宿主接进 `AccountActions.handlePageEnd` 的同一判定。 */
   onNavigated: (url: string) => void = (url: string) => {
   };
+  /** 条带「管理」按钮被点（批 #82 / 设计 §2.3 第 23 条）：宿主直达屏蔽规则页（`ROUTE_RULES`）。 */
+  onManageRules: () => void = () => {
+  };
 
   constructor(controller?: webview.WebviewController) {
     this.controller = controller;
@@ -128,7 +132,7 @@ export class MuteBridge {
     this.onReady();
   }
 
-  /** 页面 → 原生：引擎上报事件（`matched` / `engine-error` / `navigated`）。 */
+  /** 页面 → 原生：引擎上报事件（`matched` / `engine-error` / `navigated` / `manage-rules`）。 */
   reportEvent(type: string, payload: string): void {
     if (type === 'engine-error') {
       // 载荷是引擎自报的错误码（设计 §2.3 第 12 条：{"code":"core-missing"}），不含用户内容
@@ -142,6 +146,12 @@ export class MuteBridge {
       const url: string = this.urlOf(payload);
       hilog.info(DOMAIN, TAG, 'bridge event: navigated len=%{public}d', url.length);
       this.onNavigated(url);
+      return;
+    }
+    if (type === 'manage-rules') {
+      // 条带「管理」按钮被点（批 #82 / 设计 §2.3 第 23 条）：载荷为空，宿主只需知道「用户要管理规则」
+      hilog.info(DOMAIN, TAG, 'bridge event: manage-rules');
+      this.onManageRules();
       return;
     }
     hilog.info(DOMAIN, TAG, 'bridge event: %{public}s payloadLen=%{public}d', type, payload.length);
@@ -236,7 +246,7 @@ export class MuteBridge {
   // ---- 原生 → 页面（设计 §2.2）----
 
   /**
-   * 推规则：开关、关键词表、作者表、组合表、主题。`configJson` 由 `store/MuteStore.ets` 的 `configJson()` 给出。
+   * 推规则：开关、关键字表、作者表、组合表、主题。`configJson` 由 `store/MuteStore.ets` 的 `configJson()` 给出。
    * 三条推送里只有它带回执：页面接下回 `'ok'`、判为不合法回 `'rejected'`（设计 §2.3 第 12 条）。
    */
   applyConfig(configJson: string): void {

@@ -12,20 +12,24 @@ import { HIDE_RULES, TIMELINE_SELECTOR } from './Selectors';
  *
  * 正文是被包进 IIFE 的模板字符串：`var` 私有、不写反引号；编译期 `${}` 共两处：`HIDE_RULES` 与
  * `TIMELINE_SELECTOR`（宽列收敛拼串，评审第 2 轮发现 11）。
- * 日志只打计数与错误码（F10）；卡片键两段正文都空时不给键（照常隐藏、不参与去重）；隐藏只写命中卡自己的
- * HIDDEN_ATTR 与 WHY_ATTR：保留原高的盒子、卡内子树的不可见、卡顶条带（来源文案 +「展开 / 收起」按钮）与
- * 展开态全由注入的 CSS 给出，引擎对卡片不写任何内联几何、不创建也不插入任何节点到站点 DOM（设计 §2.3
- * 第 18 条），因此不持元素引用。
+ * 日志只打计数与错误码（F10）；卡片键两段正文都空时不给键（照常隐藏、不参与去重）；隐藏写命中卡自己的
+ * HIDDEN_ATTR 与 WHY_ATTR：保留原高的盒子、卡内子树的不可见、卡顶条带（来源文案 +「管理」+「展开 / 收起」
+ * 按钮）与展开态全由注入的 CSS 给出，引擎对卡片不写任何内联几何（设计 §2.3 第 18 条）。唯一的节点插入是
+ * 「管理」按钮（批 #82 / 设计 §2.3 第 23 条）：插进隐藏卡、还原与重扫时随属性一起摘除；除此之外不持元素引用。
  */
 export const ENGINE_SCRIPT: string = `
   var HIDDEN_ATTR = 'data-mute-hidden';
   var WHY_ATTR = 'data-mute-why';
   var OPEN_ATTR = 'data-mute-open';
+  var MANAGE_ATTR = 'data-mute-manage';
   var THEME_ATTR = 'data-mute-theme';
   var STYLE_ID = 'mute-style';
   // 条带前缀（设计 §2.3 第 18 条）：页面内文本，因此不走 string.json——它不是 ArkUI 资源。条带写
   // 「已过滤 · <来源>」：来源写回屏幕，前缀保证来源读空时条带仍写明是被过滤了。
   var FILTERED_TEXT = '已过滤';
+  // 管理按钮文案（批 #82 / 设计 §2.3 第 23 条）：与 FILTERED_TEXT 同理，页面内文本不走 string.json——
+  // 它不是 ArkUI 资源；点击经 reportEvent('manage-rules') 回原生，宿主直达屏蔽规则页。
+  var MANAGE_TEXT = '管理';
   // 条带高度（设计 §2.3 第 18 条 / D77）：上下各 8px 余白 + 28px 高的按钮，来源文案与按钮同一行、行高 44
   // 竖直居中。条带是绝对定位、不参与布局，所以折叠态下卡片高度仍等于站点给的原高；只有原本矮于它的短卡
   // 由 min-height 补到这个高度（只增不减，D76）。数一改，A43③ 的读数要重取。
@@ -233,22 +237,29 @@ export const ENGINE_SCRIPT: string = `
       + '[' + HIDDEN_ATTR + '] *{visibility:hidden !important;}'
       // 来源（::before，设计 §2.3 第 18 条 / D73、D77）：这个伪元素就是条带本身——铺满卡顶一整行、自带底色，
       // 底色与下面的卡片差一档（浅 #dde0e5 / 深 #3a3a3a），一眼能分出「这一格是条带、下面那块是卡片」。单行：
-      // nowrap + 省略号截断，长了不换行（换行就会改条带高，STRIP_H 不再是定值）；右内边距 96px 是给按钮让的位
-      // （宽 72 + 距右缘 16 + 间隔 8），文案钻不到按钮下面。文案从卡片的第二个属性取（content: attr()），
-      // 不插节点——站点容器的子节点数一个不变。
+      // nowrap + 省略号截断，长了不换行（换行就会改条带高，STRIP_H 不再是定值）；右内边距 168px 是给两个按钮
+      // 让的位（管理 72 + 间隔 8 + 展开 72 + 距右缘 16，批 #82），文案钻不到按钮下面。文案从卡片的第二个
+      // 属性取（content: attr()），伪元素本身不插节点。
       + '[' + HIDDEN_ATTR + ']::before{content:"' + FILTERED_TEXT + ' · " attr(' + WHY_ATTR + ') !important;'
       + 'position:absolute !important;top:0 !important;left:0 !important;right:0 !important;'
       + 'height:' + STRIP_H + 'px !important;background:#dde0e5 !important;'
-      + 'padding-left:16px;padding-right:96px;overflow:hidden !important;'
+      + 'padding-left:16px;padding-right:168px;overflow:hidden !important;'
       + 'font-size:14px;line-height:' + STRIP_H + 'px;color:#666;'
       + 'white-space:nowrap;text-overflow:ellipsis;}'
       // 按钮（::after，设计 §2.3 第 18 条 / D74、D77）：与来源同一行、贴着右缘那一格，72×28、圆角取高度一半。
-      // 卡上唯一的可点落点：pointer-events:auto 与卡片自身的 none 成对，卡上只有这个盒子能接事件，
-      // 落点因此也就是它。
+      // pointer-events:auto 与卡片自身的 none 成对，这个盒子能接事件（批 #82 起卡上有两个可点落点：
+      // 它与管理按钮节点，后者见下）。
       + '[' + HIDDEN_ATTR + ']::after{content:"展开" !important;position:absolute !important;'
       + 'top:8px !important;right:16px !important;width:72px !important;height:28px !important;'
       + 'line-height:28px;text-align:center;border-radius:14px;font-size:12px;'
       + 'background:#ffffff;color:#1b8cff;pointer-events:auto !important;}'
+      // 管理按钮（真实节点，批 #82 / 设计 §2.3 第 23 条）：样式与「展开」一致（72×28、圆角、同配色），
+      // 摆在展开按钮左边（right:96 = 展开 72 + 间隔 8 + 距右缘 16）。它是引擎插进站点 DOM 的唯一节点，
+      // 所以 visibility / pointer-events 两条豁免要压过子树隐藏规则（[HIDDEN] * 那条），!important 同口径；
+      // 底色与字色不带 !important，与 ::after 同口径——主题变体才压得过基础规则。
+      + '[' + HIDDEN_ATTR + '] [' + MANAGE_ATTR + ']{position:absolute !important;top:8px !important;right:96px !important;'
+      + 'width:72px !important;height:28px !important;line-height:28px;text-align:center;border-radius:14px;font-size:12px;'
+      + 'background:#ffffff;color:#1b8cff;visibility:visible !important;pointer-events:auto !important;}'
       // 展开态（OPEN_ATTR，设计 §2.3 第 18 条 / D75）：一个属性驱动三件事——内容可见（子节点同时放开点击，
       // 展开后点内容照常走站点自己的链接）、padding-top 把条带的位置让出来、按钮文案换「收起」。padding-top
       // 只把卡加高，所以展开往返只增不减。
@@ -257,13 +268,16 @@ export const ENGINE_SCRIPT: string = `
       + '[' + HIDDEN_ATTR + '][' + OPEN_ATTR + ']::after{content:"收起" !important;}'
       + '@media (prefers-color-scheme: dark){[' + HIDDEN_ATTR + ']{background:#2b2b2b !important;}'
       + '[' + HIDDEN_ATTR + ']::before{background:#3a3a3a !important;color:#cfcfcf;}'
-      + '[' + HIDDEN_ATTR + ']::after{background:#4a4a4a;color:#5aa9ff;}}'
+      + '[' + HIDDEN_ATTR + ']::after{background:#4a4a4a;color:#5aa9ff;}'
+      + '[' + HIDDEN_ATTR + '] [' + MANAGE_ATTR + ']{background:#4a4a4a;color:#5aa9ff;}}'
       + 'html[' + THEME_ATTR + '="light"] [' + HIDDEN_ATTR + ']{background:#f2f2f2 !important;}'
       + 'html[' + THEME_ATTR + '="light"] [' + HIDDEN_ATTR + ']::before{background:#dde0e5 !important;color:#666;}'
       + 'html[' + THEME_ATTR + '="light"] [' + HIDDEN_ATTR + ']::after{background:#ffffff;color:#1b8cff;}'
+      + 'html[' + THEME_ATTR + '="light"] [' + HIDDEN_ATTR + '] [' + MANAGE_ATTR + ']{background:#ffffff;color:#1b8cff;}'
       + 'html[' + THEME_ATTR + '="dark"] [' + HIDDEN_ATTR + ']{background:#2b2b2b !important;}'
       + 'html[' + THEME_ATTR + '="dark"] [' + HIDDEN_ATTR + ']::before{background:#3a3a3a !important;color:#cfcfcf;}'
-      + 'html[' + THEME_ATTR + '="dark"] [' + HIDDEN_ATTR + ']::after{background:#4a4a4a;color:#5aa9ff;}';
+      + 'html[' + THEME_ATTR + '="dark"] [' + HIDDEN_ATTR + ']::after{background:#4a4a4a;color:#5aa9ff;}'
+      + 'html[' + THEME_ATTR + '="dark"] [' + HIDDEN_ATTR + '] [' + MANAGE_ATTR + ']{background:#4a4a4a;color:#5aa9ff;}';
   }
 
   /**
@@ -317,12 +331,13 @@ export const ENGINE_SCRIPT: string = `
 
   // ---------- 判定与落地（设计 §2.3 第 2 / 4 / 6 / 7 条） ----------
 
-  // ---------- 隐藏与还原（设计 §2.3 第 18 条 / D68） ----------
-  // 隐藏面只有属性：HIDDEN_ATTR（命中态）、WHY_ATTR（条带里的来源文案）、OPEN_ATTR（展开态）。卡片保留站点给
-  // 的原高、卡内子树不可见、卡顶条带（来源 +「展开 / 收起」按钮）全部由 hiddenCardCss() 按这些属性选择器下发的
-  // CSS 给出。引擎对卡片不写任何内联几何——写在 style 上会改动节点自身的样式、进站点的重渲染记账，写在 CSS
-  // 规则里不会，两者对站点是两件事；也不创建、不插入任何节点到站点 DOM。属性因此是唯一的真相：它们一去，
-  // 条带同一刻消失、卡片回到原样。所有命中卡同一写法，没有末卡例外。
+  // ---------- 隐藏与还原（设计 §2.3 第 18 条 / D68；批 #82 / 第 23 条） ----------
+  // 隐藏面是属性：HIDDEN_ATTR（命中态）、WHY_ATTR（条带里的来源文案）、OPEN_ATTR（展开态）。卡片保留站点给
+  // 的原高、卡内子树不可见、卡顶条带（来源 +「管理」+「展开 / 收起」按钮）全部由 hiddenCardCss() 按这些属性
+  // 选择器下发的 CSS 给出。引擎对卡片不写任何内联几何——写在 style 上会改动节点自身的样式、进站点的重渲染
+  // 记账，写在 CSS 规则里不会，两者对站点是两件事。唯一的节点插入是管理按钮（批 #82）：hideCard 随属性插、
+  // showCard / rescan 随属性摘。属性因此是唯一的真相：它们一去，条带与按钮同一刻消失、卡片回到原样。
+  // 所有命中卡同一写法，没有末卡例外。
 
   /**
    * 作者段的名字（设计 §2.3 第 18 条 / D79）：读载荷里保存的昵称，空则退回 uid。
@@ -339,7 +354,7 @@ export const ENGINE_SCRIPT: string = `
   }
 
   /**
-   * 条带里的来源（设计 §2.3 第 18 条 / D73 / §2.12.3）：关键词命中列出全部命中词（按规则表顺序、顿号分隔），
+   * 条带里的来源（设计 §2.3 第 18 条 / D73 / §2.12.3）：关键字命中列出全部命中词（按规则表顺序、顿号分隔），
    * 组合命中写「<作者名> + <词>」（≤3 个全列；>3 列前三个并接「等 N 个」），作者命中写「屏蔽作者 <昵称>」，
    * 多段同中按「全局词 → 组合 → 作者」用「 · 」连接。
    * 取哪一位作者的昵称由 judge 回的 authorUid 定：等于卡片作者的 uid 取卡片作者，等于转发原帖作者的 uid
@@ -371,21 +386,42 @@ export const ENGINE_SCRIPT: string = `
   }
 
   /**
-   * 隐藏一张命中卡（设计 §2.3 第 18 条）：只写两个属性——HIDDEN_ATTR 是命中态，WHY_ATTR 是条带里的来源文案。
-   * 节点留在布局里、高度仍是站点给的原高（短卡由 CSS 的 min-height 补到条带高），也不插任何节点。
-   * why 为空只可能是调用方传错：两条命中支都产出非空文案（关键词支非空、作者支至少退 uid），
+   * 隐藏一张命中卡（设计 §2.3 第 18 条 / 批 #82）：写两个属性——HIDDEN_ATTR 是命中态，WHY_ATTR 是条带里的
+   * 来源文案；节点留在布局里、高度仍是站点给的原高（短卡由 CSS 的 min-height 补到条带高）。唯一的节点插入
+   * 是管理按钮（ensureManageNode，设计 §2.3 第 23 条）。
+   * why 为空只可能是调用方传错：两条命中支都产出非空文案（关键字支非空、作者支至少退 uid），
    * 所以 why || '' 是护栏，不是一条「读空就写空」的分支。
    */
   function hideCard(card, why) {
     card.setAttribute(HIDDEN_ATTR, '1');
     card.setAttribute(WHY_ATTR, why || '');
+    ensureManageNode(card);
   }
 
-  /** 还原（设计 §2.3 第 18 条）：与 hideCard 成对，三个属性一起摘——只写不清的，卡片永远不回来。 */
+  /**
+   * 管理按钮节点（批 #82 / 设计 §2.3 第 23 条）：引擎插进站点 DOM 的唯一节点，样式与「展开」一致
+   * （见 hiddenCardCss）。幂等：站点回收重建的卡重走 hideCard 时补插，已隐藏的卡不插第二枚。
+   */
+  function ensureManageNode(card) {
+    if (card.querySelector('[' + MANAGE_ATTR + ']')) { return; }
+    var btn = document.createElement('div');
+    btn.setAttribute(MANAGE_ATTR, '1');
+    btn.textContent = MANAGE_TEXT;
+    card.appendChild(btn);
+  }
+
+  /** 摘除管理按钮节点：与三个属性同一时刻（还原 / 重扫），卡片回到站点原样。 */
+  function removeManageNode(card) {
+    var btn = card.querySelector('[' + MANAGE_ATTR + ']');
+    if (btn && btn.parentNode) { btn.parentNode.removeChild(btn); }
+  }
+
+  /** 还原（设计 §2.3 第 18 条 / 批 #82）：与 hideCard 成对，三个属性一起摘、管理按钮节点一起摘——只写不清的，卡片永远不回来。 */
   function showCard(card) {
     card.removeAttribute(HIDDEN_ATTR);
     card.removeAttribute(OPEN_ATTR);
     card.removeAttribute(WHY_ATTR);
+    removeManageNode(card);
   }
 
   /**
@@ -401,15 +437,23 @@ export const ENGINE_SCRIPT: string = `
   }
 
   /**
-   * 卡上唯一的可点落点（设计 §2.3 第 18 条 / D74）：卡片自身 pointer-events:none，只有 ::after 那个按钮盒子是
-   * auto；伪元素没有自己的元素身份，落在按钮上的点击其 event.target 就是卡片本身——这一次捕获相的委托因此够判，
-   * 不必按坐标算按钮盒子。切换展开态并掐掉这次点击，站点自己的卡片点击监听收不到这一下。
+   * 卡上的可点落点（设计 §2.3 第 18 条 / D74；批 #82 起两个）：卡片自身 pointer-events:none，「展开」按钮盒
+   * （::after）与管理按钮节点是 auto；伪元素没有自己的元素身份，落在展开按钮上的点击其 event.target 就是
+   * 卡片本身——这一次捕获相的委托因此够判，不必按坐标算按钮盒子。切换展开态并掐掉这次点击，站点自己的
+   * 卡片点击监听收不到这一下。管理按钮是真实节点，落点即它，走 reportEvent('manage-rules') 回原生。
    *
    * 判据是「落点就是这张卡本身」，不是「落点在卡内」：展开态下卡内子节点是 pointer-events:auto，点内容时
    * event.target 是那个子节点，收起只认按钮盒子——否则展开后点链接会把卡收回去（§2.3 第 18 条、§7 案例）。
    */
   function onCardClick(event) {
     if (!event || !event.target || event.target.nodeType !== 1) { return; }
+    // 管理按钮（批 #82）：真实节点、落点即它；直达原生屏蔽规则页，不切换展开态
+    if (event.target.getAttribute(MANAGE_ATTR) === '1') {
+      event.preventDefault();
+      event.stopPropagation();
+      reportEvent('manage-rules', '{}');
+      return;
+    }
     var card = closestCard(event.target);
     if (!card || card !== event.target || card.getAttribute(HIDDEN_ATTR) !== '1') { return; }
     event.preventDefault();
@@ -430,7 +474,7 @@ export const ENGINE_SCRIPT: string = `
   function applyCard(card) {
     if (!configReady || !card || !card.getAttribute) { return; }
     var read = readCard(card);
-    // 两格文本：texts 四段给全局关键词（正文 / 转发正文 / 话题 / @，§2.3），
+    // 两格文本：texts 四段给全局关键字（正文 / 转发正文 / 话题 / @，§2.3），
     // comboTexts 只给组合词（正文与转发原文两段，§2.12.3 / F14）。组合不吃话题与 @，
     // 全局词吃——两个维度各用各的面，不拿同一格凑。
     var input = {
@@ -773,7 +817,7 @@ export const ENGINE_SCRIPT: string = `
    * 「规则未生效：本次推送被拒」。
    * 拒收发生在换 cfg 之前——上一份已被接受的配置仍在过滤，所以文案只报「本次推送被拒」，
    * 不说「过滤未生效」：那一刻说这句话是假话（D54）。
-   * reason 只写判据的名字，不写载荷内容——载荷里有用户的关键词（F10 只打计数与错误码）。
+   * reason 只写判据的名字，不写载荷内容——载荷里有用户的关键字（F10 只打计数与错误码）。
    * 返回值是给原生的回执（设计 §2.3 第 12 条）：拒收一律回 'rejected'，原生据此不撤横幅。
    */
   function rejectConfig(reason) {
@@ -822,7 +866,8 @@ export const ENGINE_SCRIPT: string = `
   /** 规则变了就重扫一次；还没 boot 时不扫（boot 会扫首轮），只记配置。 */
   function rescan() {
     if (!booted) { return; }
-    // 重扫不删占位行：条带是两个伪元素，仓里没有这种节点可删（设计 §2.3 第 18 条 / D77）。
+    // 重扫摘属性与管理按钮节点：条带的来源与「展开」是两个伪元素、没有节点可删，管理按钮是节点、
+    // 与三个属性同一时刻摘（设计 §2.3 第 18 条 / D77；批 #82 / 第 23 条）。
     var hidden = document.querySelectorAll('[' + HIDDEN_ATTR + ']');
     for (var j = 0; j < hidden.length; j++) {
       // 隐藏与还原成对（设计 §2.3 第 18 条）：三个属性一起摘——属性一去，条带同一刻消失、卡片回到原样；
@@ -830,6 +875,7 @@ export const ENGINE_SCRIPT: string = `
       hidden[j].removeAttribute(HIDDEN_ATTR);
       hidden[j].removeAttribute(OPEN_ATTR);
       hidden[j].removeAttribute(WHY_ATTR);
+      removeManageNode(hidden[j]);
     }
     var cards = [];
     collectCards(document.documentElement, cards);
@@ -1128,13 +1174,13 @@ export const ENGINE_SCRIPT: string = `
   }
 
   /**
-   * 落点上的表情名：长按表情图时卡片菜单多一项「添加关键词：<表情名>」。
+   * 落点上的表情名：长按表情图时卡片菜单多一项「添加关键字：<表情名>」。
    *
    * 判据取「alt 是方括号包住的名字」（[笑cry] / [并不简单] / [doge]），不是「alt 非空且不像文件名」：
    *  - 读数里正文表情的 alt 全部是这个形态（可访问性树：image "[并不简单]"、image "[doge]"）；
    *  - 头像图的 alt 是一串文件名（5736d887ly8h…），无 alt 的图片也不少；
    *  - 正文匹配只覆盖 .weibo-text 子树（textWithAlts），非表情图片的 alt 不进匹配，给它一个
-   *    关键词永远命中不了——那是摆一个点了没用的项。
+   *    关键字永远命中不了——那是摆一个点了没用的项。
    * 超 30 字的 alt 照样返回，交给动作侧按既有规则转编辑框（需求 F5）。
    */
   function emojiAltAt(x, y) {
@@ -1201,7 +1247,7 @@ export const ENGINE_SCRIPT: string = `
       kind = 'authorLink';
       uid = linkUid;
     } else {
-      // 落点正好是表情图时，菜单多一项「添加关键词：<表情名>」。表情不算
+      // 落点正好是表情图时，菜单多一项「添加关键字：<表情名>」。表情不算
       // 文字点：平台把它当图片拖拽、不建选区（读数），所以它仍走 B 路径，由这一项加词。
       keyword = emojiAltAt(pressX, pressY);
       if (keyword.length > 0) {
@@ -1244,9 +1290,9 @@ export const ENGINE_SCRIPT: string = `
       clearSelectionSlot();
       return;
     }
-    // 落在命中卡上的长按一律不弹自绘菜单（设计 §2.3 第 18 条）：这一轮起卡上有了唯一一个可点落点（条带里的
-    // 「展开」按钮），长按与点击抢同一个像素；不吞掉，用户按住按钮半秒就弹出一张「对看不见的内容做操作」的菜单。
-    // 点击由 onCardClick() 交给 toggleCard()。
+    // 落在命中卡上的长按一律不弹自绘菜单（设计 §2.3 第 18 条）：卡上的可点落点（条带里的「展开」按钮与
+    // 批 #82 的「管理」按钮）与长按抢同一个像素；不吞掉，用户按住按钮半秒就弹出一张「对看不见的内容做操作」的菜单。
+    // 点击由 onCardClick() 分发（展开 / 管理两路）。
     var pressedCard = closestCard(event.target);
     if (pressedCard && pressedCard.getAttribute(HIDDEN_ATTR) === '1') { return; }
     if (!configReady) { return; }

@@ -13,6 +13,7 @@ import { AccountActions, AccountHooks, activeAccount } from '../account/AccountA
 import { WebLoadGuard } from '../views/WebLoadGuard';
 import { muteTitleBar } from '../views/NavTitleBar';
 import { ROUTE_HELP, ROUTE_SETTINGS, SettingsEnv, settingsDestination } from '../views/settings/SettingsRoutes';
+import { ROUTE_RULES } from '../views/settings/SettingsTypes';
 import { PanePage, settingsPane } from '../views/settings/SettingsPane';
 import { RuleSearchState } from '../views/settings/RuleSearch';
 import { showToast } from '../views/Toast';
@@ -94,7 +95,7 @@ struct MuteNavigation {
   /** 探针要回填的账号（账号表 id）与地址来源（账号表里的 uid，空串走发现档）。 */
   @Local probeAccountId: string = '';
   @Local probeUid: string = '';
-  /** 设置、关键词表、作者表的单一内存副本；取不到宿主上下文时为 undefined（设置页出提示，不假装空表）。 */
+  /** 设置、关键字表、作者表的单一内存副本；取不到宿主上下文时为 undefined（设置页出提示，不假装空表）。 */
   @Local store: MuteStore | undefined = undefined;
   /** 状态栏内容色：读不到时保持 undefined，不设该属性、保留平台默认（设计 §2.6）。 */
   @Local barStyle: SystemBarStyle | undefined = undefined;
@@ -143,6 +144,11 @@ struct MuteNavigation {
         return;
       }
       this.accountActions().handlePageEnd(url);
+    };
+    // 条带「管理」按钮被点（批 #82 / 设计 §2.3 第 23 条）：直达屏蔽规则页——ROUTE_RULES 是独立目的地，
+    // 不经过设置首页；与标题栏设置按钮同一条 pushPathByName 通道。
+    this.bridge.onManageRules = () => {
+      this.pathStack.pushPathByName(ROUTE_RULES, null);
     };
     this.startWatchdog();
     // 侧键滑动（设计 §2.7.8）：先查设备是否上报这两个键（开关关着也要知道，否则界面上的开关没有依据）；
