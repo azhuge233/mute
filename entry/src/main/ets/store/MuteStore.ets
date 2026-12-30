@@ -29,7 +29,7 @@ function nextId(prefix: string): string {
 }
 
 /**
- * 设置、关键词表、作者表、组合表的单一内存副本（设计 §2.7「单一内存副本」/ §2.12.1）。
+ * 设置、关键字表、作者表、组合表的单一内存副本（设计 §2.7「单一内存副本」/ §2.12.1）。
  *
  * 读写顺序是「先落盘，再改内存副本」：`RuleData` 写失败时按盘重读（`reload()`），界面跟着退回原值，
  * 不出现「界面上有、盘上没有」。账号表与活动账号不在这里，它们属于 `account/AccountMetaStore.ets`。
@@ -188,7 +188,7 @@ export class MuteStore {
       webFontPercent: s.webFontPercent, userZoomPercent: value });
   }
 
-  // ---- 关键词（需求 F2 / F6）----
+  // ---- 关键字（需求 F2 / F6）----
 
   private keywordIndex(text: string): number {
     for (let i = 0; i < this.keywords.length; i++) {
@@ -424,7 +424,7 @@ export class MuteStore {
   }
 
   /**
-   * 导入合并（去重）：关键词按规范化文本、作者与组合按 uid 判重。
+   * 导入合并（去重）：关键字按规范化文本、作者与组合按 uid 判重。
    * 组合已有条目把新词追加进词表（按文本去重），没有则整条新建（设计 §2.12.7）；
    * `added` 与覆盖导入同读法：新建的整条算 1 条（按组合条目），追加进已有条目的词各算 1 条。
    * 这样同一个文件合并导入与覆盖导入报出的「条」是同一把尺。
@@ -473,7 +473,7 @@ export class MuteStore {
   /**
    * 推给注入侧的配置：总开关关闭时推空规则（占位行随之移除），只带启用的条目。
    * 组合只带启用的整条与启用的词；`name` 空则退 uid（条带直接写它）。
-   * 关键词原文只走这条内存通道进页面，不写日志（需求 F10）。
+   * 关键字原文只走这条内存通道进页面，不写日志（需求 F10）。
    */
   config(): ApplyConfig {
     const keywords: string[] = [];

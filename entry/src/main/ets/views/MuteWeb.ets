@@ -18,9 +18,9 @@ const TAG: string = 'WeiboHN';
 /**
  * 文本菜单三个自定义项的标识（设计 §2.8 A 路径 / §2.12.5）：`onMenuItemClick` 按它认项。
  * `TextMenuItemId.of(id: ResourceStr)` 收字符串，三个 id 只在本文件用，不与系统项冲突。
- * 文案键按设计点名：`settings_keywords_add`（「添加关键词」）、`author_add_title`（「屏蔽作者」）
+ * 文案键按设计点名：`settings_keywords_add`（「添加关键字」）、`author_add_title`（「屏蔽作者」）
  * 与 `menu_add_combo`（「添加组合规则」），都是纯文本、标签不带选区原文；不取 `menu_add_keyword`
- * ——它的值是「添加关键词「%s」」，`content` 收的是 `ResourceStr`、不做插值，拿来会直接露出 `%s`。
+ * ——它的值是「添加关键字「%s」」，`content` 收的是 `ResourceStr`、不做插值，拿来会直接露出 `%s`。
  */
 const MENU_ID_KEYWORD: TextMenuItemId = TextMenuItemId.of('mute_add_keyword');
 const MENU_ID_AUTHOR: TextMenuItemId = TextMenuItemId.of('mute_block_author');
@@ -138,7 +138,7 @@ export struct MuteWeb {
   @Param coreScript: string = '';
   /** 长按菜单的状态：B 路径的卡片菜单由它摆，A 路径的编辑框与撤销条也挂在它上面。 */
   @Require @Param longPress: LongPressState;
-  /** 设置、关键词表与作者表的单一内存副本：A 路径的两个菜单动作要写规则表。 */
+  /** 设置、关键字表与作者表的单一内存副本：A 路径的两个菜单动作要写规则表。 */
   @Param store: MuteStore | undefined = undefined;
 
   /** A 路径把词加进表或打开编辑框后，通知调用方重推 `applyConfig` + `rescan`（设计 §2.8「添加后立即重扫」）。 */
@@ -237,7 +237,7 @@ export struct MuteWeb {
    * 不返回它们。白名单 = 复制 / 全选 / 翻译，别的系统项一律不保留。
    *
    * `onCreateMenu` 是**同步回调**：判条件只能读那一刻已在原生内存里的东西，不碰页面、不 `runJavaScript`。
-   * 加关键词 / 屏蔽作者两项**无条件加**：判据若压在选区格上，冷启动后第一次长按时选区还没跨桥到原生，
+   * 加关键字 / 屏蔽作者两项**无条件加**：判据若压在选区格上，冷启动后第一次长按时选区还没跨桥到原生，
    * 菜单会缺这两项（用户 2026-11-16 报的现象）。点不点由点击那一刻的事实决定——`onMenuItemClick` 现读选区格，
    * 取不到就给一句提示，不静默返回。
    *
@@ -303,7 +303,7 @@ export struct MuteWeb {
     return false;
   }
 
-  /** A 路径的「添加关键词」：≤ 30 字直接进表，> 30 字复用长按菜单的编辑框预填（需求 F5）。 */
+  /** A 路径的「添加关键字」：≤ 30 字直接进表，> 30 字复用长按菜单的编辑框预填（需求 F5）。 */
   private addSelectedKeyword(ui: UIContext): void {
     const text: string = this.bridge.selectionText();
     if (text.length === 0) {

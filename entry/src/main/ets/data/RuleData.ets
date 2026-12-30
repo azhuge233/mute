@@ -158,7 +158,7 @@ export function percentOr(raw: number | undefined, min: number, max: number): nu
 }
 
 /**
- * 关键词规范化（需求 F2）：全角转半角 → 合并连续空白 → 去首尾空格 → 拉丁小写。
+ * 关键字规范化（需求 F2）：全角转半角 → 合并连续空白 → 去首尾空格 → 拉丁小写。
  * 中文不做繁简转换。录入去重与界面判空都用它，命中的页面侧同口径实现在 rawfile
  * `filter-core.js` 的 `normalize`（S4 落地时必须与本函数同规则，否则「加进去不生效」）。
  */

@@ -57,7 +57,7 @@ function isWeiboHost(host: string): boolean {
     || host === 'weibo.com' || host.endsWith('.weibo.com');
 }
 
-/** 添加关键词的结果：`editor` 非空 = 超长待编辑；`added` 非空 = 已加进表、可撤销。 */
+/** 添加关键字的结果：`editor` 非空 = 超长待编辑；`added` 非空 = 已加进表、可撤销。 */
 export interface KeywordOutcome {
   added: string;
   editor: string;
@@ -74,7 +74,7 @@ export interface ComboOutcome {
 }
 
 /**
- * 长按菜单的动作（设计 §2.8 / §2.12.5）：复制、打开链接、屏蔽作者、添加关键词、添加组合规则、撤销。
+ * 长按菜单的动作（设计 §2.8 / §2.12.5）：复制、打开链接、屏蔽作者、添加关键字、添加组合规则、撤销。
  *
  * 全部不碰界面状态——菜单的显隐、撤销条的计时在 `views/LongPressMenu.ets`；
  * 这里只做「读上下文 → 落盘 → 提示 → 通知重扫」这一串。`UIContext` 每次调用现取：
@@ -151,10 +151,10 @@ export class LongPressActions {
     });
   }
 
-  // ---- 关键词（需求 F2 / F5） ----
+  // ---- 关键字（需求 F2 / F5） ----
 
   /**
-   * 添加关键词：空白拒绝、超长转编辑框、重复提示；成功即重扫并通知调用方出撤销条。
+   * 添加关键字：空白拒绝、超长转编辑框、重复提示；成功即重扫并通知调用方出撤销条。
    * 规范化用 native 的 `normalizeKeyword`——与页面侧 `filter-core.js` 的 `normalize` 同一套规则。
    */
   addKeyword(ui: UIContext, raw: string): KeywordOutcome {

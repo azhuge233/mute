@@ -19,7 +19,7 @@ export const SWIPE_PANEL_WIDTH: number = SWIPE_EDGE + ACTION_SIZE + SWIPE_GAP + 
 const ICON_RATIO: number = 0.6;
 
 /**
- * 左滑动作的圆形按钮（设计 §2.7.1 / §2.7.4、D23 / D24）：关键词页与账号列表的左滑面板共用这一个组件。
+ * 左滑动作的圆形按钮（设计 §2.7.1 / §2.7.4、D23 / D24）：关键字页与账号列表的左滑面板共用这一个组件。
  *
  * 形状：`ButtonType.Circle` + 彩色底（编辑绿 / 删除红，色值进颜色资源的 `action_edit_bg` / `action_delete_bg`）
  * + 白色系统符号。字形取 `Color.White` 而不是另立颜色键：两套主题下白字在绿底与红底上都读得清，

@@ -41,7 +41,7 @@ function wordMessage(change: RuleChange): Resource | undefined {
 /**
  * 某个作者的关键字列表（需求 F14 / A52，设计 §2.7.1 / §2.12.4，路由 `settings/combo/keywords`）：
  * 表头写作者名与 uid；每行词 + 独立开关（作者层关掉时置灰、不可操作）；左滑两个圆（编辑改词 / 删除走确认）；
- * 空表居中提示；表头下方是与关键词页同形的加词块（输入框 + 按钮，落在同一个 `addComboKeyword`）。
+ * 空表居中提示；表头下方是与关键字页同形的加词块（输入框 + 按钮，落在同一个 `addComboKeyword`）。
  *
  * 加词路径共三条：两条长按入口（设计 §2.12.5）与本页的页内加词块——前者要「选中的正文」或「卡片作者」，
  * 后者给「首次由长按建出规则之后继续追加」这条场景。
@@ -59,7 +59,7 @@ export struct ComboKeywordsPage {
 
   @Local editingText: string = '';
   @Local editText: string = '';
-  /** 手动加词输入框的值（用户 2026-12-03：与关键词页同形的添加块）。 */
+  /** 手动加词输入框的值（用户 2026-12-03：与关键字页同形的添加块）。 */
   @Local input: string = '';
   private scroller: ListScroller = new ListScroller();
 
@@ -102,7 +102,7 @@ export struct ComboKeywordsPage {
     }
     this.input = '';
     this.onChanged();
-    // 添加成功：与关键词页同一口径（需求 F15）
+    // 添加成功：与关键字页同一口径（需求 F15）
     Haptics.success();
   }
 

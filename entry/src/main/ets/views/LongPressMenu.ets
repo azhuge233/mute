@@ -14,7 +14,7 @@ const TAG: string = 'WeiboHN';
 
 /**
  * 菜单高度尺（设计 §2.8）：`menuHeight = 项数 × 48 + 16`。行高取系统菜单的常规行高，
- * 16 是上下内边距。卡片菜单最多五项（复制链接 / 打开链接 / 屏蔽作者 / 添加组合规则 / 落点是表情时的添加关键词），
+ * 16 是上下内边距。卡片菜单最多五项（复制链接 / 打开链接 / 屏蔽作者 / 添加组合规则 / 落点是表情时的添加关键字），
  * 估算误差不超过一行（48 vp）；
  * 判据取保守侧——估高偏大只会让翻转早发生一行，不会把菜单挤出屏幕。
  */
@@ -36,7 +36,7 @@ const SCRIM_COLOR: string = '#66000000';
  *
  * - **B 路径（卡片菜单）**：注入侧判出长按后经 `onLongPress(kind, …)` 回原生，宿主把
  *   `{ link, uid, keyword }` 交给 `openCard()`；落点不是参数，是 `Web.onTouch` 记下的触点（vp、已相对组件，D29）。
- *   落点正好是表情图时 `keyword` 带那个表情名，菜单多一项「添加关键词：<表情名>」（2026-11-10 裁定）。
+ *   落点正好是表情图时 `keyword` 带那个表情名，菜单多一项「添加关键字：<表情名>」（2026-11-10 裁定）。
  * - **A 路径（文本菜单）**：系统选词工具条由 `views/MuteWeb.ets` 的 `editMenuOptions` 追加三项。
  *   选区超 30 字时把原文填进这里的 `editText` 并置 `editing`，复用同一个编辑框；添加成功后
  *   由 `showUndoKeyword` / `showUndoAuthor` / `showUndoCombo` 让底部撤销条出现，与 B 路径同一条浮条。
@@ -51,7 +51,7 @@ export class LongPressState {
   @Trace uid: string = '';
   /** `a[href]` 的原样地址：打开外链要用完整参数，只有页内跳转与展示才截查询串。 */
   @Trace link: string = '';
-  /** 落点是表情图时的表情名（`img[alt]`，如 `[笑cry]`）：非空则菜单多一项「添加关键词」（2026-11-10 裁定）。 */
+  /** 落点是表情图时的表情名（`img[alt]`，如 `[笑cry]`）：非空则菜单多一项「添加关键字」（2026-11-10 裁定）。 */
   @Trace keywordAlt: string = '';
   @Trace anchorX: number = 0;
   @Trace anchorY: number = 0;
@@ -60,7 +60,7 @@ export class LongPressState {
   /** 选中文字超长时的编辑框（需求 F5「超长弹出编辑框」）：两种用途共用这一个框。 */
   @Trace editing: boolean = false;
   @Trace editText: string = '';
-  /** 编辑框的用途：`keyword` = 加关键词；`combo` = 加组合词（设计 §2.12.5）。 */
+  /** 编辑框的用途：`keyword` = 加关键字；`combo` = 加组合词（设计 §2.12.5）。 */
   @Trace editorKind: string = 'keyword';
   /** 组合编辑框要落进哪个作者：只在 `editorKind = 'combo'` 时有意义。 */
   @Trace editorUid: string = '';
@@ -96,7 +96,7 @@ export class LongPressState {
   /**
    * B 路径：页面判出卡片类长按，按触点摆自绘菜单（设计 §2.8）。
    * 一项都凑不出时不弹菜单，记一行 `long press: no action`——不静默。
-   * `keyword` 非空 = 落点是表情图，菜单多一项「添加关键词：<表情名>」（2026-11-10 裁定）。
+   * `keyword` 非空 = 落点是表情图，菜单多一项「添加关键字：<表情名>」（2026-11-10 裁定）。
    */
   openCard(kind: string, link: string, uid: string, keyword: string): void {
     const hasLink: boolean = link.length > 0;
@@ -139,7 +139,7 @@ export class LongPressState {
 
   /**
    * 组合编辑框（设计 §2.12.5）：卡片菜单的「添加组合规则」从空框开始，
-   * 文本路径选中超出 30 字时带原文进来（与加关键词的超长分支同形）。
+   * 文本路径选中超出 30 字时带原文进来（与加关键字的超长分支同形）。
    */
   openComboEditor(uid: string, text: string): void {
     this.editorKind = 'combo';
@@ -204,7 +204,7 @@ export class LongPressState {
  *    `onDisappear` 把 `isShow` 同步回 false，否则点空白处关掉一次之后再长按就不弹了（设计 §1.4）；
  *  - 翻转：触点距可用高度不足一个菜单高时改放上方（`Placement.TopLeft`），估高尺见文件头的 `MENU_ROW_HEIGHT`；
  *  - 卡片菜单的项（§2.8 B 路径表）：复制链接 / 打开链接 / 屏蔽作者，卡片有 uid 时多一项「添加组合规则」，
- *    落点是表情图时再多一项「添加关键词」（2026-11-10 裁定）；
+ *    落点是表情图时再多一项「添加关键字」（2026-11-10 裁定）；
  *    菜单不带箭头（`enableArrow: false`，反馈⑥ 裁定①）；
  *  - 选中文字超长时的编辑框与添加后的撤销条也挂在这一层：两者都要浮在 Web 之上，A、B 两条路共用。
  *
@@ -247,8 +247,8 @@ export struct LongPressLayer {
   // ---- 菜单项（设计 §2.8 的 B 路径表，D30）----
 
   /**
-   * 加词项的文案：复用既有键 `settings_keywords_add`（「添加关键词」）拼上表情名，分隔符用句中冒号，
-   * 与 2026-11-10 裁定的「添加关键词：<表情名>」同形。不新增文案键；取不到资源时只显示表情名。
+   * 加词项的文案：复用既有键 `settings_keywords_add`（「添加关键字」）拼上表情名，分隔符用句中冒号，
+   * 与 2026-11-10 裁定的「添加关键字：<表情名>」同形。不新增文案键；取不到资源时只显示表情名。
    */
   private keywordLabel(): string {
     const context = this.getUIContext().getHostContext();
@@ -265,7 +265,7 @@ export struct LongPressLayer {
     }
   }
 
-  /** 点「添加关键词：<表情名>」：≤ 30 字直接进表，> 30 字复用编辑框（与 A 路径同一套动作）。 */
+  /** 点「添加关键字：<表情名>」：≤ 30 字直接进表，> 30 字复用编辑框（与 A 路径同一套动作）。 */
   private addEmojiKeyword(): void {
     const ui: UIContext = this.getUIContext();
     const outcome = this.actions().addKeyword(ui, this.state.keywordAlt);
@@ -320,7 +320,7 @@ export struct LongPressLayer {
 
   /**
    * 编辑框（两种用途共用一个）：
-   * - 关键词（`editorKind = 'keyword'`）：选中文字超 30 字时出现，标题与占位取既有文案；
+   * - 关键字（`editorKind = 'keyword'`）：选中文字超 30 字时出现，标题与占位取既有文案；
    * - 组合词（`editorKind = 'combo'`）：卡片菜单的「添加组合规则」从空框开始（设计 §2.12.5），
    *   标题「添加组合规则」、占位「输入关键字」；词必填——留空时确认钮不可用。
    */

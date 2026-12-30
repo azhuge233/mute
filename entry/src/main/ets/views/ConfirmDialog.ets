@@ -10,7 +10,7 @@ const TAG: string = 'WeiboHN';
 export interface ConfirmDialogOptions {
   /** 标题：点明对象（「删除账号？」这一类）。 */
   title: ResourceStr;
-  /** 正文：写影响范围或具体条目（关键词原文 / 作者昵称或 uid）。 */
+  /** 正文：写影响范围或具体条目（关键字原文 / 作者昵称或 uid）。 */
   message: ResourceStr;
   /** 确认钮文案：不给则落「删除」；「清空全部规则」那处传「确定」。 */
   confirmText?: ResourceStr;
@@ -26,7 +26,7 @@ export interface ConfirmDialogOptions {
  * 取消钮用系统默认色（`sys.color.ohos_id_color_text_primary_activated`，SDK 声明的默认文字色）。
  * 两钮都不设 `primary`：多钮未设 `primary` 时 Enter 不触发任何一枚（SDK 原文），避免键盘误触不可逆动作。
  *
- * 确认（`result.index === 1`）时先给最重一档振动（需求 F15）：六处确认（关键词 / 作者 / 组合屏蔽 /
+ * 确认（`result.index === 1`）时先给最重一档振动（需求 F15）：六处确认（关键字 / 作者 / 组合屏蔽 /
  * 组合关键字 / 账号删除与清空全部规则）共用这里，不可逆动作用最重的一档；取消不震——取消什么也没做。
  */
 export function showConfirmDialog(ui: UIContext, options: ConfirmDialogOptions): void {

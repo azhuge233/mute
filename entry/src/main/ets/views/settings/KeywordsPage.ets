@@ -41,10 +41,10 @@ function keywordMessage(change: RuleChange): Resource | undefined {
 }
 
 /**
- * 关键词子页（需求 F2 / F6，设计 §2.7.1 / §8）：添加框、列表（开关；左滑露出圆形编辑 / 删除按钮）、
+ * 关键字子页（需求 F2 / F6，设计 §2.7.1 / §8）：添加框、列表（开关；左滑露出圆形编辑 / 删除按钮）、
  * 添加后 5 秒撤销条。
  *
- * 本页有搜索（设计 §2.7.1 修订版，2026-12-02）：标题栏放大镜开合搜索框，按关键词文本过滤；
+ * 本页有搜索（设计 §2.7.1 修订版，2026-12-02）：标题栏放大镜开合搜索框，按关键字文本过滤；
  * 未搜索时列表恒显示全表。修订理由：条目上百后翻找的代价超过搜索的维护成本（原判断以「十几条」为前提）。
  *
  * 左滑（A12）：条目用 `ListItem.swipeAction` 的 `end` 侧露出两个圆形按钮（`views/CircleAction.ets`，
@@ -81,7 +81,7 @@ export struct KeywordsPage {
     this.search.close();
   }
 
-  /** 当前可见的条目：未搜索时全表，搜索时按关键词过滤（设计 §2.7.1 修订）。 */
+  /** 当前可见的条目：未搜索时全表，搜索时按关键字过滤（设计 §2.7.1 修订）。 */
   private visible(): KeywordRule[] {
     const key: string = this.search.key();
     if (!this.search.active || key.length === 0) {
@@ -120,7 +120,7 @@ export struct KeywordsPage {
     this.undoVisible = true;
     // 添加成功：给一记「成功」震动（需求 F15）——撤销条在底部，用户视线还在列表上
     Haptics.success();
-    // 单字关键词允许，但提示可能误杀（需求 F2）
+    // 单字关键字允许，但提示可能误杀（需求 F2）
     if (text.length === 1) {
       showToast(this.getUIContext(), $r('app.string.keyword_single_char_hint'));
     }
@@ -179,8 +179,8 @@ export struct KeywordsPage {
 
   /**
    * 删除确认（设计 §8「删除确认」/ A37）：走系统默认弹窗（共用 `views/ConfirmDialog.ets` 的 `showConfirmDialog`）——
-   * 确认钮红字、取消钮系统默认色。标题点明对象（`keyword_delete_confirm`「删除关键词」，与作者页
-   * `author_delete_confirm` 同形），正文是这个关键词的原文；点确认才真的删。
+   * 确认钮红字、取消钮系统默认色。标题点明对象（`keyword_delete_confirm`「删除关键字」，与作者页
+   * `author_delete_confirm` 同形），正文是这个关键字的原文；点确认才真的删。
    */
   private confirmRemove(item: KeywordRule): void {
     showConfirmDialog(this.getUIContext(), {
@@ -231,7 +231,7 @@ export struct KeywordsPage {
   }
 
   /**
-   * 左滑露出的两个圆形按钮（设计 §2.7.1 / §8「关键词行」）：编辑进行内编辑态，删除走确认。
+   * 左滑露出的两个圆形按钮（设计 §2.7.1 / §8「关键字行」）：编辑进行内编辑态，删除走确认。
    * 三档间距与圆的尺寸取自 `views/CircleAction.ets`（D28）：贴条目 20、两圆之间 12、面板右端 8。
    */
   @Builder
@@ -351,7 +351,7 @@ export struct KeywordsPage {
         }
         if (this.visible().length > 0) {
           // 键里带 `enabled` 与 `text`：`ForEach` 对同键子节点不重建。`enabled` 管写盘失败后
-          // `store.reload()` 换回旧值时 Toggle 要跟着回退；`text` 管编辑——改一条关键词时 `id` 与
+          // `store.reload()` 换回旧值时 Toggle 要跟着回退；`text` 管编辑——改一条关键字时 `id` 与
           // `enabled` 都不变，文本不进键，行就停在旧文本，编辑框也会拿旧 `item.text` 预填、
           // 再保存一次把上次编辑静默撤销
           ForEach(this.visible(), (item: KeywordRule) => {

@@ -72,7 +72,7 @@ export struct RuleSearchBar {
 }
 
 /**
- * 关键词匹配：规范化后包含。走 `normalizeKeyword`（与小写化的添加规则同一份），
+ * 关键字匹配：规范化后包含。走 `normalizeKeyword`（与小写化的添加规则同一份），
  * 否则用户搜「AI」搜不到已存成「ai」的词。
  */
 export function matchKeyword(query: string, text: string): boolean {

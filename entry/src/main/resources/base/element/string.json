@@ -50,7 +50,7 @@
     },
     {
       "name": "settings_group_keywords",
-      "value": "关键词"
+      "value": "关键字"
     },
     {
       "name": "settings_group_authors",
@@ -58,11 +58,11 @@
     },
     {
       "name": "settings_keywords_add",
-      "value": "添加关键词"
+      "value": "添加关键字"
     },
     {
       "name": "settings_keywords_empty",
-      "value": "还没有关键词"
+      "value": "还没有关键字"
     },
     {
       "name": "settings_authors_add",
@@ -226,7 +226,7 @@
     },
     {
       "name": "settings_clear_confirm_msg",
-      "value": "关键词、作者与组合屏蔽规则会全部删除，账号与设置不受影响，删除后无法恢复。"
+      "value": "关键字、作者与组合屏蔽规则会全部删除，账号与设置不受影响，删除后无法恢复。"
     },
     {
       "name": "settings_group_about",
@@ -274,31 +274,31 @@
     },
     {
       "name": "keyword_add_title",
-      "value": "添加关键词"
+      "value": "添加关键字"
     },
     {
       "name": "keyword_delete_confirm",
-      "value": "删除关键词"
+      "value": "删除关键字"
     },
     {
       "name": "keyword_edit_title",
-      "value": "编辑关键词"
+      "value": "编辑关键字"
     },
     {
       "name": "keyword_input_placeholder",
-      "value": "输入关键词"
+      "value": "输入关键字"
     },
     {
       "name": "keyword_dup",
-      "value": "该关键词已存在"
+      "value": "该关键字已存在"
     },
     {
       "name": "keyword_empty",
-      "value": "关键词不能为空"
+      "value": "关键字不能为空"
     },
     {
       "name": "keyword_single_char_hint",
-      "value": "单字关键词可能误杀，请谨慎使用"
+      "value": "单字关键字可能误杀，请谨慎使用"
     },
     {
       "name": "author_add_title",
@@ -366,7 +366,7 @@
     },
     {
       "name": "toast_added_keyword",
-      "value": "已添加关键词"
+      "value": "已添加关键字"
     },
     {
       "name": "toast_added_author",
@@ -454,11 +454,11 @@
     },
     {
       "name": "menu_add_keyword",
-      "value": "添加关键词「%s」"
+      "value": "添加关键字「%s」"
     },
     {
       "name": "keyword_too_long",
-      "value": "关键词最长 30 字"
+      "value": "关键字最长 30 字"
     },
     {
       "name": "settings_entry_keywords_count",
@@ -498,7 +498,7 @@
     },
     {
       "name": "help_keywords",
-      "value": "关键词：正文、话题、@ 里出现该词就隐藏，拉丁字母不分大小写。"
+      "value": "关键字：正文、话题、@ 里出现该词就隐藏，拉丁字母不分大小写。"
     },
     {
       "name": "help_keywords_example",
@@ -602,11 +602,11 @@
     },
     {
       "name": "search_keyword_placeholder",
-      "value": "搜索关键词"
+      "value": "搜索关键字"
     },
     {
       "name": "search_keyword_empty",
-      "value": "没有匹配的关键词"
+      "value": "没有匹配的关键字"
     },
     {
       "name": "search_author_placeholder",
